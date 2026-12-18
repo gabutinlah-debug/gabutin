@@ -762,7 +762,7 @@ function createRoomController() {
         await ensureOnlineCameraStream();
         // Update outgoing stream references on controller for newly created tracks.
         if (state.online.controller) {
-          state.online.controller.localStream = state.stream;
+          state.online.controller.updateLocalStream(state.stream);
         }
       } catch (err) {
         showOnlineCameraError("Kamera bermasalah", err.message);
@@ -1073,6 +1073,10 @@ function wireEvents() {
   });
 
   dom.btnSetupBack.addEventListener("click", () => {
+    stopCamera();
+    cleanupOnlineRoom(false);
+    dom.btnCreateRoom.disabled = false;
+    dom.btnJoinRoom.disabled = false;
     setRoomSetupFeedback("");
     showScreen("home");
   });
@@ -1105,6 +1109,7 @@ function wireEvents() {
     } catch (err) {
       stopCamera();
       cleanupOnlineRoom(false);
+      if (err && err.cancelled) return;
       setRoomSetupFeedback(err && err.message ? err.message : "Gagal membuat room.");
     } finally {
       dom.btnCreateRoom.disabled = false;
@@ -1144,6 +1149,7 @@ function wireEvents() {
     } catch (err) {
       stopCamera();
       cleanupOnlineRoom(false);
+      if (err && err.cancelled) return;
       setRoomSetupFeedback(err && err.message ? err.message : "Gagal bergabung ke room.");
     } finally {
       dom.btnCreateRoom.disabled = false;
@@ -1193,7 +1199,7 @@ function wireEvents() {
     try {
       const stream = await ensureOnlineCameraStream();
       if (state.online.controller) {
-        state.online.controller.localStream = stream;
+        state.online.controller.updateLocalStream(stream);
       }
       renderOnlineGrid();
       updateOnlineControls();
