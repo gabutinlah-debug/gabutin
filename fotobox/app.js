@@ -77,6 +77,7 @@ const dom = {
   btnLeaveRoom: document.getElementById("btn-leave-room"),
   onlineRoomStatus: document.getElementById("online-room-status"),
   onlineRoomCode: document.getElementById("online-room-code"),
+  btnShareRoomLink: document.getElementById("btn-share-room-link"),
   btnCopyRoomLink: document.getElementById("btn-copy-room-link"),
   btnCopyRoomCode: document.getElementById("btn-copy-room-code"),
   onlineCopyFeedback: document.getElementById("online-copy-feedback"),
@@ -775,6 +776,13 @@ function createRoomController() {
       dom.onlineHint.textContent = message;
       updateOnlineControls();
     },
+    onStatus(message) {
+      if (state.activeScreen === "roomSetup") {
+        setRoomSetupFeedback(message);
+      } else if (state.activeScreen === "online") {
+        dom.onlineHint.textContent = message;
+      }
+    },
     onRoomClosed(reason) {
       stopCamera();
       clearCapturedPhotos();
@@ -1154,6 +1162,27 @@ function wireEvents() {
     dom.onlineCopyFeedback.textContent = copied ? "Link room tersalin! Kirim ke temanmu." : "";
   });
 
+  dom.btnShareRoomLink.addEventListener("click", async () => {
+    if (!state.online.roomCode) return;
+    const code = state.online.roomCode;
+    const link = window.GabutinOnline.buildInviteUrl(code);
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: "Gabutin Fotobox",
+          text: `Yuk foto bareng di Gabutin Fotobox! Kode room: ${code}`,
+          url: link,
+        });
+        dom.onlineCopyFeedback.textContent = "Undangan room dibagikan!";
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    const copied = await copyTextWithFallback(link, "Salin link room ini untuk temanmu:");
+    dom.onlineCopyFeedback.textContent = copied ? "Link room tersalin! Kirim ke temanmu." : "";
+  });
+
   dom.btnCopyRoomCode.addEventListener("click", async () => {
     if (!state.online.roomCode) return;
     const copied = await copyTextWithFallback(state.online.roomCode, "Salin kode room ini:");
@@ -1271,6 +1300,12 @@ function wireEvents() {
   });
 
   document.addEventListener("visibilitychange", () => {
+    if (state.mode === "online") {
+      if (!document.hidden && state.online.controller) {
+        state.online.controller.ensureConnected();
+      }
+      return;
+    }
     if (state.mode !== "solo") return;
     if (document.hidden) {
       stopCamera();

@@ -4,7 +4,22 @@
   const PEER_PREFIX = "gabutin-fb-";
   const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const CODE_LENGTH = 6;
-  const JOIN_TIMEOUT_MS = 12000;
+  const JOIN_TIMEOUT_MS = 20000;
+  const MAX_JOIN_ATTEMPTS = 3;
+  const JOIN_RETRY_DELAY_MS = 2500;
+  const RECONNECT_DELAY_MS = 1200;
+
+  const PEER_OPTIONS = {
+    debug: 1,
+    pingInterval: 5000,
+    config: {
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" },
+        { urls: "stun:stun.cloudflare.com:3478" },
+      ],
+    },
+  };
 
   function generateRoomCode() {
     let code = "";
@@ -64,11 +79,19 @@
       this.collectedShots = [];
       this.isCapturing = false;
       this.destroyed = false;
+      this._reconnectTimer = null;
+      this._joinRetryTimer = null;
     }
 
     _ensurePeerAvailable() {
       if (typeof global.Peer === "undefined") {
         throw new Error("Koneksi online (PeerJS) belum termuat. Cek koneksi internet kamu lalu muat ulang halaman.");
+      }
+    }
+
+    _emitStatus(message) {
+      if (!this.destroyed && this.cb.onStatus) {
+        this.cb.onStatus(message);
       }
     }
 
@@ -81,6 +104,32 @@
           isHost: this.isHost,
           playerIndex: this.playerIndex,
         });
+      }
+    }
+
+    _setupAutoReconnect(peer) {
+      peer.on("disconnected", () => {
+        if (this.destroyed || peer.destroyed) return;
+        this._emitStatus("Menyambung ulang ke server room...");
+        if (this._reconnectTimer) return;
+        this._reconnectTimer = setTimeout(() => {
+          this._reconnectTimer = null;
+          if (!this.destroyed && !peer.destroyed && peer.disconnected) {
+            try {
+              peer.reconnect();
+            } catch (_) {}
+          }
+        }, RECONNECT_DELAY_MS);
+      });
+    }
+
+    ensureConnected() {
+      if (this.destroyed || !this.peer || this.peer.destroyed) return;
+      if (this.peer.disconnected) {
+        this._emitStatus("Menyambung ulang ke server room...");
+        try {
+          this.peer.reconnect();
+        } catch (_) {}
       }
     }
 
@@ -185,13 +234,18 @@
             return;
           }
           const code = generateRoomCode();
-          const peer = new global.Peer(PEER_PREFIX + code, { debug: 1 });
+          const peer = new global.Peer(PEER_PREFIX + code, PEER_OPTIONS);
           let opened = false;
 
           peer.on("open", (id) => {
             if (this.destroyed) {
               peer.destroy();
               reject(new Error("Room dibatalkan."));
+              return;
+            }
+            if (opened) {
+              this._emitStatus("Terhubung ke server room.");
+              this._emitRoster();
               return;
             }
             opened = true;
@@ -208,6 +262,7 @@
                 ready: true,
               },
             ];
+            this._setupAutoReconnect(peer);
             this._attachCommonPeerHandlers(peer);
             this._wireHostPeer(peer);
             this._emitRoster();
@@ -413,12 +468,24 @@
 
       return new Promise((resolve, reject) => {
         let settled = false;
-        const peer = new global.Peer({ debug: 1 });
+        let peerOpened = false;
+        let connectAttempts = 0;
+        let activeConn = null;
+
+        const peer = new global.Peer(PEER_OPTIONS);
         const timeoutId = setTimeout(() => {
           if (!settled) {
             settled = true;
+            if (this._joinRetryTimer) {
+              clearTimeout(this._joinRetryTimer);
+              this._joinRetryTimer = null;
+            }
             this.destroy(false);
-            reject(new Error("Room tidak ditemukan atau host tidak merespons."));
+            reject(
+              new Error(
+                `Room ${code} tidak ditemukan. Pastikan Host membuat room di perangkat/tab lain dan halaman Host masih terbuka.`
+              )
+            );
           }
         }, JOIN_TIMEOUT_MS);
 
@@ -426,29 +493,36 @@
           if (!settled) {
             settled = true;
             clearTimeout(timeoutId);
+            if (this._joinRetryTimer) {
+              clearTimeout(this._joinRetryTimer);
+              this._joinRetryTimer = null;
+            }
             this.destroy(false);
             reject(new Error(message));
           }
         };
 
-        peer.on("open", (id) => {
-          if (this.destroyed) {
-            fail("Dibatalkan.");
-            return;
+        const attemptConnect = () => {
+          if (settled || this.destroyed || peer.destroyed) return;
+          connectAttempts += 1;
+
+          if (activeConn) {
+            try {
+              activeConn.close();
+            } catch (_) {}
           }
-          this.peer = peer;
-          this.myPeerId = id;
-          this._attachCommonPeerHandlers(peer);
 
           const conn = peer.connect(this.hostPeerId, { reliable: true });
+          activeConn = conn;
           this.hostConn = conn;
 
           conn.on("open", () => {
+            if (settled || activeConn !== conn) return;
             conn.send({ type: "join", name: cleanName });
           });
 
           conn.on("data", (msg) => {
-            if (!msg || typeof msg !== "object" || this.destroyed) return;
+            if (!msg || typeof msg !== "object" || this.destroyed || activeConn !== conn) return;
 
             if (msg.type === "reject") {
               fail(msg.reason || "Tidak bisa masuk ke room.");
@@ -459,10 +533,15 @@
               if (!settled) {
                 settled = true;
                 clearTimeout(timeoutId);
+                if (this._joinRetryTimer) {
+                  clearTimeout(this._joinRetryTimer);
+                  this._joinRetryTimer = null;
+                }
                 this.roomCode = msg.roomCode || code;
                 this.roomSize = msg.roomSize || 2;
                 this.playerIndex = msg.playerIndex;
                 this.participants = Array.isArray(msg.participants) ? msg.participants : [];
+                this._setupAutoReconnect(peer);
                 this._callPeerWithStream(this.hostPeerId);
                 this._syncMeshCalls();
                 this._emitRoster();
@@ -525,27 +604,59 @@
           });
 
           conn.on("close", () => {
-            if (!settled) {
-              fail("Koneksi ke host terputus.");
-              return;
-            }
+            if (activeConn !== conn) return;
+            if (!settled) return;
             if (!this.destroyed && this.cb.onRoomClosed) {
               this.cb.onRoomClosed("Koneksi ke host terputus.");
             }
           });
 
           conn.on("error", () => {
-            if (!settled) {
+            if (activeConn !== conn) return;
+            if (!settled && connectAttempts >= MAX_JOIN_ATTEMPTS) {
               fail("Gagal menghubungi host room.");
             }
           });
+        };
+
+        peer.on("open", (id) => {
+          if (this.destroyed) {
+            fail("Dibatalkan.");
+            return;
+          }
+          if (peerOpened) {
+            this._emitStatus("Terhubung ke server room.");
+            return;
+          }
+          peerOpened = true;
+          this.peer = peer;
+          this.myPeerId = id;
+          this._attachCommonPeerHandlers(peer);
+          attemptConnect();
         });
 
         peer.on("error", (err) => {
           if (!settled) {
+            if (err && err.type === "peer-unavailable" && connectAttempts < MAX_JOIN_ATTEMPTS) {
+              if (activeConn) {
+                try {
+                  activeConn.close();
+                } catch (_) {}
+                activeConn = null;
+              }
+              this._emitStatus(`Mencari room ${code}... (percobaan ${connectAttempts + 1}/${MAX_JOIN_ATTEMPTS})`);
+              if (!this._joinRetryTimer) {
+                this._joinRetryTimer = setTimeout(() => {
+                  this._joinRetryTimer = null;
+                  attemptConnect();
+                }, JOIN_RETRY_DELAY_MS);
+              }
+              return;
+            }
+
             const msg =
               err && err.type === "peer-unavailable"
-                ? "Room dengan kode tersebut tidak ditemukan."
+                ? `Room ${code} tidak ditemukan. Pastikan Host membuat room di perangkat/tab lain dan halaman Host masih terbuka.`
                 : "Gagal menyambung ke server room.";
             fail(msg);
           } else if (!this.destroyed && this.cb.onError) {
@@ -581,6 +692,14 @@
 
     destroy(notifyClosed) {
       if (this.destroyed) return;
+      if (this._reconnectTimer) {
+        clearTimeout(this._reconnectTimer);
+        this._reconnectTimer = null;
+      }
+      if (this._joinRetryTimer) {
+        clearTimeout(this._joinRetryTimer);
+        this._joinRetryTimer = null;
+      }
       if (this.isHost && notifyClosed) {
         try {
           this._broadcast({ type: "room_closed", reason: "Host menutup room." });

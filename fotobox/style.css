@@ -389,6 +389,12 @@ p {
   display: none;
 }
 
+.invite-note {
+  width: 100%;
+  font-size: 0.84rem;
+  opacity: 0.8;
+}
+
 .online-stage-wrap {
   position: relative;
   width: 100%;
