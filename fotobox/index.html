@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gabutin Fotobox — Photobooth Online Mahasiswa</title>
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="online.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -39,8 +41,99 @@
         <p class="home-desc">
           Lagi gabut di kosan atau nunggu kelas? Yuk pose 4 kali bareng temen, pilih frame lucu, lalu langsung simpan atau share!
         </p>
-        <button id="btn-start" type="button" class="btn btn-primary btn-lg">Mulai Foto</button>
-        <p class="privacy-note">Semua foto diproses langsung di HP/laptop kamu, nggak diunggah ke mana-mana.</p>
+        <div class="mode-picker" role="group" aria-label="Pilih mode fotobox">
+          <button id="btn-mode-solo" type="button" class="btn btn-primary btn-lg mode-btn">
+            <span class="mode-title">Sendiri</span>
+            <span class="mode-sub">4 pose • langsung foto</span>
+          </button>
+          <button id="btn-mode-duo" type="button" class="btn btn-yellow btn-lg mode-btn">
+            <span class="mode-title">Berdua (Online)</span>
+            <span class="mode-sub">2 pose/orang • buat/join room</span>
+          </button>
+          <button id="btn-mode-quad" type="button" class="btn btn-mint btn-lg mode-btn">
+            <span class="mode-title">Ber4 (Online)</span>
+            <span class="mode-sub">1 pose/orang • buat/join room</span>
+          </button>
+        </div>
+        <p class="privacy-note">Mode sendiri diproses di perangkatmu. Mode online dikirim langsung antar peserta (P2P) tanpa disimpan di server.</p>
+      </div>
+    </section>
+
+    <!-- Layar Setup Room Online -->
+    <section id="screen-room-setup" class="screen screen-room-setup" hidden>
+      <header class="top-bar">
+        <button id="btn-setup-back" type="button" class="btn btn-ghost btn-small">Kembali</button>
+        <span id="setup-mode-pill" class="status-pill">Mode Berdua</span>
+      </header>
+
+      <div class="setup-card">
+        <div class="field-group">
+          <label for="input-player-name">Nama kamu (opsional)</label>
+          <input id="input-player-name" class="text-input" type="text" maxlength="16" placeholder="Misal: Budi" autocomplete="off">
+        </div>
+
+        <div class="setup-actions">
+          <div id="setup-create-box" class="control-box setup-box">
+            <h2>Buat Room Baru</h2>
+            <p class="setup-desc">Jadi host dan bagikan link atau kode ke temanmu.</p>
+            <button id="btn-create-room" type="button" class="btn btn-primary btn-lg">Buat Room</button>
+          </div>
+
+          <div id="setup-join-box" class="control-box setup-box">
+            <h2>Join Room</h2>
+            <p class="setup-desc">Masukkan kode 6 huruf atau tempel link undangan dari host.</p>
+            <div class="join-row">
+              <input id="input-room-code" class="text-input" type="text" placeholder="Kode room atau tempel link..." autocomplete="off">
+              <button id="btn-join-room" type="button" class="btn btn-yellow">Gabung Room</button>
+            </div>
+          </div>
+        </div>
+
+        <p id="room-setup-feedback" class="result-feedback" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- Layar Room Online -->
+    <section id="screen-online" class="screen screen-online" hidden>
+      <header class="top-bar">
+        <button id="btn-leave-room" type="button" class="btn btn-ghost btn-small">Keluar Room</button>
+        <span id="online-room-status" class="status-pill" aria-live="polite">Menyiapkan room...</span>
+      </header>
+
+      <div id="online-invite-bar" class="invite-bar">
+        <div class="invite-code-wrap">
+          <span class="invite-label">Kode Room:</span>
+          <strong id="online-room-code" class="invite-code">------</strong>
+        </div>
+        <div class="invite-actions">
+          <button id="btn-copy-room-link" type="button" class="btn btn-small btn-yellow">Salin Link</button>
+          <button id="btn-copy-room-code" type="button" class="btn btn-small btn-ghost">Salin Kode</button>
+        </div>
+        <span id="online-copy-feedback" class="invite-feedback" aria-live="polite"></span>
+      </div>
+
+      <div id="online-shot-dots" class="shot-dots" aria-hidden="true"></div>
+
+      <div class="online-stage-wrap">
+        <div id="online-grid" class="online-grid is-duo"></div>
+
+        <div id="online-countdown" class="countdown-overlay" aria-live="assertive" hidden>
+          <span id="online-countdown-label" class="countdown-label">Pose 1 / 2</span>
+          <span id="online-countdown-num" class="countdown-num">3</span>
+        </div>
+        <div id="online-flash" class="flash-overlay" aria-hidden="true"></div>
+
+        <div id="online-camera-error" class="camera-error" role="alert" hidden>
+          <p id="online-camera-error-title" class="error-title"></p>
+          <p id="online-camera-error-detail" class="error-detail"></p>
+          <button id="btn-online-retry-camera" type="button" class="btn btn-yellow">Coba Lagi</button>
+        </div>
+      </div>
+
+      <div class="camera-controls">
+        <button id="btn-online-start" type="button" class="btn btn-primary btn-lg" hidden>Mulai Foto</button>
+        <button id="btn-online-ready" type="button" class="btn btn-mint btn-lg" hidden>Siap Foto</button>
+        <p id="online-hint" class="camera-hint" aria-live="polite"></p>
       </div>
     </section>
 
@@ -82,7 +175,10 @@
     <!-- Layar Hasil -->
     <section id="screen-result" class="screen screen-result" hidden>
       <header class="top-bar">
-        <span class="brand-pill">gabutin</span>
+        <div class="top-bar-left">
+          <button id="btn-result-home" type="button" class="btn btn-ghost btn-small">Beranda</button>
+          <span class="brand-pill">gabutin</span>
+        </div>
         <span class="status-pill">Jadi deh!</span>
       </header>
 
@@ -100,8 +196,9 @@
           <div class="action-grid">
             <button id="btn-save-strip" type="button" class="btn btn-primary">Simpan Strip</button>
             <button id="btn-save-story" type="button" class="btn btn-blue">Simpan Kartu Story</button>
-            <button id="btn-share" type="button" class="btn btn-mint">Bagikan</button>
-            <button id="btn-retake" type="button" class="btn btn-yellow">Foto Lagi</button>
+            <button id="btn-share-story" type="button" class="btn btn-mint">Bagikan Kartu Story</button>
+            <button id="btn-share-strip" type="button" class="btn btn-mint">Bagikan Strip Foto</button>
+            <button id="btn-retake" type="button" class="btn btn-yellow btn-span-2">Foto Lagi</button>
           </div>
           <p id="result-feedback" class="result-feedback" aria-live="polite"></p>
         </div>

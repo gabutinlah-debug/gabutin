@@ -1,5 +1,7 @@
 # AI agent / local notes
 .agents/
+CLAUDE.md
+.claude/
 
 # Environment & secrets (penting nanti saat ada payment/backend)
 .env

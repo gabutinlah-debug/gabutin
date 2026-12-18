@@ -29,6 +29,26 @@ const FRAMES = [
     name: "Tanggal Tua",
     src: "frames/tanggal-tua.png",
   },
+  {
+    id: "uinsuska-panam",
+    name: "UIN Suska Panam",
+    src: "frames/uinsuska-panam.png",
+  },
+  {
+    id: "unilak-rumbai",
+    name: "Unilak Rumbai",
+    src: "frames/unilak-rumbai.png",
+  },
+  {
+    id: "unri-binawidya",
+    name: "UNRI Bina Widya",
+    src: "frames/unri-binawidya.png",
+  },
+  {
+    id: "umri-resmi",
+    name: "UMRI Pekanbaru",
+    src: "frames/umri-resmi-1200x3600.png",
+  },
 ];
 
 const INAPP_BROWSER_RE = /FBAN|FBAV|Instagram|BytedanceWebview|musical_ly|TikTok/i;
@@ -38,10 +58,41 @@ const dom = {
   btnCopyLink: document.getElementById("btn-copy-link"),
   screens: {
     home: document.getElementById("screen-home"),
+    roomSetup: document.getElementById("screen-room-setup"),
+    online: document.getElementById("screen-online"),
     camera: document.getElementById("screen-camera"),
     result: document.getElementById("screen-result"),
   },
-  btnStart: document.getElementById("btn-start"),
+  btnModeSolo: document.getElementById("btn-mode-solo"),
+  btnModeDuo: document.getElementById("btn-mode-duo"),
+  btnModeQuad: document.getElementById("btn-mode-quad"),
+  btnSetupBack: document.getElementById("btn-setup-back"),
+  setupModePill: document.getElementById("setup-mode-pill"),
+  inputPlayerName: document.getElementById("input-player-name"),
+  setupCreateBox: document.getElementById("setup-create-box"),
+  btnCreateRoom: document.getElementById("btn-create-room"),
+  inputRoomCode: document.getElementById("input-room-code"),
+  btnJoinRoom: document.getElementById("btn-join-room"),
+  roomSetupFeedback: document.getElementById("room-setup-feedback"),
+  btnLeaveRoom: document.getElementById("btn-leave-room"),
+  onlineRoomStatus: document.getElementById("online-room-status"),
+  onlineRoomCode: document.getElementById("online-room-code"),
+  btnCopyRoomLink: document.getElementById("btn-copy-room-link"),
+  btnCopyRoomCode: document.getElementById("btn-copy-room-code"),
+  onlineCopyFeedback: document.getElementById("online-copy-feedback"),
+  onlineShotDots: document.getElementById("online-shot-dots"),
+  onlineGrid: document.getElementById("online-grid"),
+  onlineCountdown: document.getElementById("online-countdown"),
+  onlineCountdownLabel: document.getElementById("online-countdown-label"),
+  onlineCountdownNum: document.getElementById("online-countdown-num"),
+  onlineFlash: document.getElementById("online-flash"),
+  onlineCameraError: document.getElementById("online-camera-error"),
+  onlineCameraErrorTitle: document.getElementById("online-camera-error-title"),
+  onlineCameraErrorDetail: document.getElementById("online-camera-error-detail"),
+  btnOnlineRetryCamera: document.getElementById("btn-online-retry-camera"),
+  btnOnlineStart: document.getElementById("btn-online-start"),
+  btnOnlineReady: document.getElementById("btn-online-ready"),
+  onlineHint: document.getElementById("online-hint"),
   btnBackHome: document.getElementById("btn-back-home"),
   shotStatus: document.getElementById("shot-status"),
   shotDots: Array.from(document.querySelectorAll("#shot-dots .shot-dot")),
@@ -55,17 +106,21 @@ const dom = {
   cameraErrorDetail: document.getElementById("camera-error-detail"),
   btnRetryCamera: document.getElementById("btn-retry-camera"),
   btnCapture: document.getElementById("btn-capture"),
+  btnResultHome: document.getElementById("btn-result-home"),
   stripPreview: document.getElementById("strip-preview"),
   framePicker: document.getElementById("frame-picker"),
   btnSaveStrip: document.getElementById("btn-save-strip"),
   btnSaveStory: document.getElementById("btn-save-story"),
-  btnShare: document.getElementById("btn-share"),
+  btnShareStory: document.getElementById("btn-share-story"),
+  btnShareStrip: document.getElementById("btn-share-strip"),
   btnRetake: document.getElementById("btn-retake"),
   resultFeedback: document.getElementById("result-feedback"),
 };
 
 const state = {
   activeScreen: "home",
+  mode: "solo",
+  pendingRoomSize: 2,
   stream: null,
   isCapturing: false,
   sessionToken: 0,
@@ -75,6 +130,18 @@ const state = {
   stripBlob: null,
   previewUrl: null,
   frameCache: new Map(),
+  online: {
+    controller: null,
+    roomSize: 2,
+    roomCode: "",
+    isHost: false,
+    playerIndex: 0,
+    participants: [],
+    ready: false,
+    remoteStreams: new Map(),
+    tiles: [],
+    gridRoomSize: 0,
+  },
 };
 
 function showScreen(name) {
@@ -86,6 +153,10 @@ function showScreen(name) {
 
 function setResultFeedback(message) {
   dom.resultFeedback.textContent = message;
+}
+
+function setRoomSetupFeedback(message) {
+  dom.roomSetupFeedback.textContent = message;
 }
 
 function revokePreviewUrl() {
@@ -108,6 +179,23 @@ function updateShotDots(activeIndex, doneCount) {
   });
 }
 
+function renderOnlineShotDots(count) {
+  dom.onlineShotDots.innerHTML = "";
+  for (let i = 0; i < count; i += 1) {
+    const dot = document.createElement("span");
+    dot.className = "shot-dot";
+    dot.textContent = String(i + 1);
+    dom.onlineShotDots.appendChild(dot);
+  }
+}
+
+function updateOnlineShotDots(activeIndex, doneCount) {
+  Array.from(dom.onlineShotDots.children).forEach((dot, idx) => {
+    dot.classList.toggle("is-done", idx < doneCount);
+    dot.classList.toggle("is-active", idx === activeIndex);
+  });
+}
+
 function clearCapturedPhotos() {
   state.photos.forEach((canvas) => {
     canvas.width = 0;
@@ -125,6 +213,7 @@ function stopCamera() {
   state.sessionToken += 1;
   state.isCapturing = false;
   dom.countdown.hidden = true;
+  dom.onlineCountdown.hidden = true;
   dom.btnCapture.disabled = false;
   resetShotDots();
 
@@ -133,6 +222,11 @@ function stopCamera() {
     state.stream = null;
   }
   dom.video.srcObject = null;
+  state.online.tiles.forEach((tile) => {
+    if (tile.video && tile.isSelf) {
+      tile.video.srcObject = null;
+    }
+  });
 }
 
 function showCameraError(title, detail) {
@@ -144,6 +238,16 @@ function showCameraError(title, detail) {
 
 function hideCameraError() {
   dom.cameraError.hidden = true;
+}
+
+function showOnlineCameraError(title, detail) {
+  dom.onlineCameraErrorTitle.textContent = title;
+  dom.onlineCameraErrorDetail.textContent = detail;
+  dom.onlineCameraError.hidden = false;
+}
+
+function hideOnlineCameraError() {
+  dom.onlineCameraError.hidden = true;
 }
 
 function getCameraErrorMessage(err) {
@@ -178,28 +282,28 @@ function getCameraErrorMessage(err) {
   };
 }
 
+async function requestCameraStream() {
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error("INSECURE_CONTEXT");
+  }
+  return navigator.mediaDevices.getUserMedia({
+    video: {
+      facingMode: "user",
+      width: { ideal: 1280 },
+      height: { ideal: 960 },
+    },
+    audio: false,
+  });
+}
+
 async function startCamera() {
   stopCamera();
   hideCameraError();
   dom.shotStatus.textContent = "Membuka kamera...";
   dom.btnCapture.disabled = true;
 
-  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    const msg = getCameraErrorMessage(null);
-    showCameraError(msg.title, msg.detail);
-    dom.shotStatus.textContent = "Kamera butuh HTTPS";
-    return false;
-  }
-
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: "user",
-        width: { ideal: 1280 },
-        height: { ideal: 960 },
-      },
-      audio: false,
-    });
+    const stream = await requestCameraStream();
 
     // If user left the camera screen while permission dialog was open, clean up immediately.
     if (state.activeScreen !== "camera") {
@@ -214,10 +318,29 @@ async function startCamera() {
     dom.btnCapture.disabled = false;
     return true;
   } catch (err) {
-    const msg = getCameraErrorMessage(err);
+    const msg = getCameraErrorMessage(err && err.message === "INSECURE_CONTEXT" ? null : err);
     showCameraError(msg.title, msg.detail);
-    dom.shotStatus.textContent = "Kamera bermasalah";
+    dom.shotStatus.textContent =
+      err && err.message === "INSECURE_CONTEXT" ? "Kamera butuh HTTPS" : "Kamera bermasalah";
     return false;
+  }
+}
+
+async function ensureOnlineCameraStream() {
+  if (state.stream && state.stream.getTracks().some((t) => t.readyState === "live")) {
+    hideOnlineCameraError();
+    return state.stream;
+  }
+  stopCamera();
+  hideOnlineCameraError();
+
+  try {
+    const stream = await requestCameraStream();
+    state.stream = stream;
+    return stream;
+  } catch (err) {
+    const msg = getCameraErrorMessage(err && err.message === "INSECURE_CONTEXT" ? null : err);
+    throw new Error(`${msg.title}: ${msg.detail}`);
   }
 }
 
@@ -225,10 +348,11 @@ function waitMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function triggerFlash() {
-  dom.flash.classList.remove("is-flashing");
-  void dom.flash.offsetWidth;
-  dom.flash.classList.add("is-flashing");
+function triggerFlash(flashEl) {
+  const target = flashEl || dom.flash;
+  target.classList.remove("is-flashing");
+  void target.offsetWidth;
+  target.classList.add("is-flashing");
 }
 
 function computeCenterCrop(srcW, srcH, targetW, targetH) {
@@ -243,9 +367,10 @@ function computeCenterCrop(srcW, srcH, targetW, targetH) {
   return { sx: 0, sy: (srcH - cropH) / 2, sw: srcW, sh: cropH };
 }
 
-function captureUnmirroredShot() {
-  const vw = dom.video.videoWidth;
-  const vh = dom.video.videoHeight;
+function captureUnmirroredShot(videoEl) {
+  const sourceVideo = videoEl || dom.video;
+  const vw = sourceVideo.videoWidth;
+  const vh = sourceVideo.videoHeight;
   if (!vw || !vh) {
     throw new Error("Video belum siap.");
   }
@@ -257,25 +382,29 @@ function captureUnmirroredShot() {
   const crop = computeCenterCrop(vw, vh, STRIP.slotW, STRIP.slotH);
 
   // Draw directly without scaleX(-1) so saved photos are never mirrored.
-  ctx.drawImage(dom.video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, STRIP.slotW, STRIP.slotH);
+  ctx.drawImage(sourceVideo, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, STRIP.slotW, STRIP.slotH);
   return canvas;
 }
 
-async function runCountdown(seconds, shotNumber, token) {
-  dom.countdownLabel.textContent = `Pose ${shotNumber} / 4`;
-  dom.countdown.hidden = false;
+async function runCountdown(seconds, shotNumber, totalShots, token, elements) {
+  const overlay = elements ? elements.overlay : dom.countdown;
+  const label = elements ? elements.label : dom.countdownLabel;
+  const num = elements ? elements.num : dom.countdownNum;
+
+  label.textContent = `Pose ${shotNumber} / ${totalShots}`;
+  overlay.hidden = false;
   for (let n = seconds; n >= 1; n -= 1) {
     if (token !== state.sessionToken) {
-      dom.countdown.hidden = true;
+      overlay.hidden = true;
       return false;
     }
-    dom.countdownNum.textContent = String(n);
-    dom.countdownNum.classList.remove("is-ticking");
-    void dom.countdownNum.offsetWidth;
-    dom.countdownNum.classList.add("is-ticking");
+    num.textContent = String(n);
+    num.classList.remove("is-ticking");
+    void num.offsetWidth;
+    num.classList.add("is-ticking");
     await waitMs(1000);
   }
-  dom.countdown.hidden = true;
+  overlay.hidden = true;
   return token === state.sessionToken;
 }
 
@@ -291,14 +420,14 @@ async function startCaptureSequence() {
     dom.shotStatus.textContent = `Foto ${i + 1} dari 4`;
     updateShotDots(i, i);
 
-    const ok = await runCountdown(SHOT_DELAY_SECONDS, i + 1, token);
+    const ok = await runCountdown(SHOT_DELAY_SECONDS, i + 1, 4, token);
     if (!ok) return;
 
     try {
-      const shot = captureUnmirroredShot();
+      const shot = captureUnmirroredShot(dom.video);
       state.photos.push(shot);
       updateShotDots(-1, i + 1);
-      triggerFlash();
+      triggerFlash(dom.flash);
       if (i < 3) {
         // Brief beat so the flash feedback stays visible before the next 3s countdown starts.
         await waitMs(250);
@@ -312,8 +441,349 @@ async function startCaptureSequence() {
   }
 
   stopCamera();
+  updateResultActionVisibility();
   showScreen("result");
   await renderStrip();
+}
+
+function getSlotLabel(roomSize, playerIndex) {
+  if (roomSize === 2) {
+    return playerIndex === 0 ? "Kotak 1 & 3" : "Kotak 2 & 4";
+  }
+  return `Kotak ${playerIndex + 1}`;
+}
+
+function ensureOnlineGridBuilt(roomSize) {
+  if (state.online.gridRoomSize === roomSize && state.online.tiles.length === roomSize) {
+    return;
+  }
+  dom.onlineGrid.innerHTML = "";
+  dom.onlineGrid.classList.toggle("is-duo", roomSize === 2);
+  dom.onlineGrid.classList.toggle("is-quad", roomSize === 4);
+  state.online.gridRoomSize = roomSize;
+  state.online.tiles = [];
+
+  for (let idx = 0; idx < roomSize; idx += 1) {
+    const tileEl = document.createElement("div");
+    tileEl.className = "online-tile";
+
+    const videoEl = document.createElement("video");
+    videoEl.autoplay = true;
+    videoEl.playsInline = true;
+    videoEl.muted = true;
+
+    const placeholderEl = document.createElement("div");
+    placeholderEl.className = "online-tile-placeholder";
+    placeholderEl.textContent = "Menunggu teman masuk...";
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "online-tile-meta";
+
+    const nameTagEl = document.createElement("span");
+    nameTagEl.className = "tile-tag";
+    nameTagEl.textContent = getSlotLabel(roomSize, idx);
+
+    const readyBadgeEl = document.createElement("span");
+    readyBadgeEl.className = "ready-badge";
+    readyBadgeEl.hidden = true;
+
+    metaEl.append(nameTagEl, readyBadgeEl);
+    tileEl.append(videoEl, placeholderEl, metaEl);
+    dom.onlineGrid.appendChild(tileEl);
+
+    state.online.tiles.push({
+      tileEl,
+      video: videoEl,
+      placeholderEl,
+      nameTagEl,
+      readyBadgeEl,
+      isSelf: false,
+      boundStream: null,
+    });
+  }
+}
+
+function renderOnlineGrid() {
+  const { roomSize, playerIndex, participants, remoteStreams } = state.online;
+  ensureOnlineGridBuilt(roomSize);
+
+  const byIndex = new Map();
+  participants.forEach((p) => byIndex.set(p.playerIndex, p));
+
+  state.online.tiles.forEach((tile, idx) => {
+    const p = byIndex.get(idx);
+    const isSelf = idx === playerIndex;
+    tile.isSelf = isSelf;
+    tile.tileEl.classList.toggle("is-self", isSelf);
+
+    if (!p) {
+      if (tile.boundStream) {
+        tile.video.srcObject = null;
+        tile.boundStream = null;
+      }
+      tile.placeholderEl.hidden = false;
+      tile.placeholderEl.textContent = `Slot ${idx + 1} kosong\nMenunggu teman...`;
+      tile.nameTagEl.textContent = getSlotLabel(roomSize, idx);
+      tile.readyBadgeEl.hidden = true;
+      return;
+    }
+
+    const slotLabel = getSlotLabel(roomSize, idx);
+    tile.nameTagEl.textContent = `${p.name}${isSelf ? " (Kamu)" : ""} • ${slotLabel}`;
+    tile.readyBadgeEl.hidden = false;
+    if (p.isHost) {
+      tile.readyBadgeEl.textContent = "Host";
+      tile.readyBadgeEl.classList.add("is-ready");
+    } else if (p.ready) {
+      tile.readyBadgeEl.textContent = "Siap ✓";
+      tile.readyBadgeEl.classList.add("is-ready");
+    } else {
+      tile.readyBadgeEl.textContent = "Belum siap";
+      tile.readyBadgeEl.classList.remove("is-ready");
+    }
+
+    const targetStream = isSelf ? state.stream : remoteStreams.get(p.peerId) || null;
+    if (targetStream) {
+      tile.placeholderEl.hidden = true;
+      if (tile.boundStream !== targetStream) {
+        tile.video.srcObject = targetStream;
+        tile.boundStream = targetStream;
+        tile.video.play().catch(() => {});
+      }
+    } else {
+      if (tile.boundStream) {
+        tile.video.srcObject = null;
+        tile.boundStream = null;
+      }
+      tile.placeholderEl.hidden = false;
+      tile.placeholderEl.textContent = `Menghubungkan kamera ${p.name}...`;
+    }
+  });
+}
+
+function updateOnlineControls() {
+  const { roomSize, isHost, participants, ready } = state.online;
+  const count = participants.length;
+  const isFull = count >= roomSize;
+  const allGuestsReady = participants.every((p) => p.isHost || p.ready);
+  const hasCam = Boolean(state.stream);
+
+  dom.onlineRoomStatus.textContent = `Peserta ${count}/${roomSize}`;
+  dom.btnOnlineStart.hidden = !isHost;
+  dom.btnOnlineReady.hidden = isHost;
+
+  if (isHost) {
+    dom.btnOnlineStart.disabled = state.isCapturing || !hasCam || !isFull || !allGuestsReady;
+    if (state.isCapturing) {
+      dom.onlineHint.textContent = "Sesi foto sedang berlangsung serentak...";
+    } else if (!hasCam) {
+      dom.onlineHint.textContent = "Aktifkan kamera dulu untuk mulai.";
+    } else if (!isFull) {
+      dom.onlineHint.textContent = `Bagikan link atau kode ke teman (${count}/${roomSize} bergabung).`;
+    } else if (!allGuestsReady) {
+      dom.onlineHint.textContent = "Semua teman sudah masuk! Tunggu mereka klik 'Siap Foto'.";
+    } else {
+      dom.onlineHint.textContent = "Semua peserta siap! Tekan 'Mulai Foto' untuk countdown bareng.";
+    }
+  } else {
+    dom.btnOnlineReady.disabled = state.isCapturing || !hasCam;
+    dom.btnOnlineReady.textContent = ready ? "Sudah Siap ✓ (Klik untuk batal)" : "Siap Foto";
+    dom.btnOnlineReady.classList.toggle("btn-mint", !ready);
+    dom.btnOnlineReady.classList.toggle("btn-yellow", ready);
+
+    if (state.isCapturing) {
+      dom.onlineHint.textContent = "Sesi foto sedang berlangsung serentak...";
+    } else if (!hasCam) {
+      dom.onlineHint.textContent = "Aktifkan kamera dulu untuk siap foto.";
+    } else if (!ready) {
+      dom.onlineHint.textContent = "Klik 'Siap Foto' kalau posisimu sudah oke.";
+    } else {
+      dom.onlineHint.textContent = "Kamu sudah siap! Tunggu Host menekan 'Mulai Foto'.";
+    }
+  }
+}
+
+async function runOnlineCaptureSequence({ shotsPerPerson, startAtOffsetMs }) {
+  if (state.isCapturing) return;
+  const selfTile = state.online.tiles[state.online.playerIndex];
+  if (!selfTile || !selfTile.video || !state.stream) return;
+
+  clearCapturedPhotos();
+  state.isCapturing = true;
+  const token = state.sessionToken;
+  updateOnlineControls();
+  renderOnlineShotDots(shotsPerPerson);
+
+  if (startAtOffsetMs > 0) {
+    await waitMs(startAtOffsetMs);
+    if (token !== state.sessionToken) return;
+  }
+
+  const countdownEls = {
+    overlay: dom.onlineCountdown,
+    label: dom.onlineCountdownLabel,
+    num: dom.onlineCountdownNum,
+  };
+
+  for (let i = 0; i < shotsPerPerson; i += 1) {
+    dom.onlineRoomStatus.textContent = `Pose ${i + 1} / ${shotsPerPerson}`;
+    updateOnlineShotDots(i, i);
+
+    const ok = await runCountdown(SHOT_DELAY_SECONDS, i + 1, shotsPerPerson, token, countdownEls);
+    if (!ok) return;
+
+    try {
+      const shotCanvas = captureUnmirroredShot(selfTile.video);
+      const dataUrl = shotCanvas.toDataURL("image/jpeg", 0.9);
+      shotCanvas.width = 0;
+      shotCanvas.height = 0;
+
+      const slotIndex = i * state.online.roomSize + state.online.playerIndex;
+      if (state.online.controller) {
+        state.online.controller.sendShot(slotIndex, dataUrl);
+      }
+
+      updateOnlineShotDots(-1, i + 1);
+      triggerFlash(dom.onlineFlash);
+      if (i < shotsPerPerson - 1) {
+        await waitMs(350);
+        if (token !== state.sessionToken) return;
+      }
+    } catch (_) {
+      showOnlineCameraError("Gagal mengambil foto", "Kamera belum siap. Coba muat ulang kamera.");
+      state.isCapturing = false;
+      updateOnlineControls();
+      return;
+    }
+  }
+
+  dom.onlineRoomStatus.textContent = "Menggabungkan foto...";
+  dom.onlineHint.textContent = "Menunggu foto semua peserta terkumpul...";
+}
+
+function dataUrlToSlotCanvas(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = STRIP.slotW;
+      canvas.height = STRIP.slotH;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, STRIP.slotW, STRIP.slotH);
+      resolve(canvas);
+    };
+    img.onerror = () => reject(new Error("Gagal membaca foto peserta."));
+    img.src = dataUrl;
+  });
+}
+
+async function handleOnlineAllPhotos(dataUrls) {
+  state.isCapturing = false;
+  clearCapturedPhotos();
+  try {
+    const canvases = await Promise.all(dataUrls.slice(0, 4).map(dataUrlToSlotCanvas));
+    state.photos = canvases;
+    stopCamera();
+    updateResultActionVisibility();
+    showScreen("result");
+    await renderStrip();
+  } catch (_) {
+    dom.onlineHint.textContent = "Gagal menggabungkan foto peserta. Coba foto ulang.";
+    updateOnlineControls();
+  }
+}
+
+function updateResultActionVisibility() {
+  if (state.mode === "online") {
+    dom.btnResultHome.textContent = "Keluar Room";
+    if (state.online.isHost) {
+      dom.btnRetake.hidden = false;
+      dom.btnRetake.disabled = false;
+      dom.btnRetake.textContent = "Foto Lagi Bareng";
+    } else {
+      dom.btnRetake.hidden = true;
+    }
+  } else {
+    dom.btnResultHome.textContent = "Beranda";
+    dom.btnRetake.hidden = false;
+    dom.btnRetake.disabled = false;
+    dom.btnRetake.textContent = "Foto Lagi";
+  }
+}
+
+function cleanupOnlineRoom(notifyClosed) {
+  if (state.online.controller) {
+    state.online.controller.destroy(notifyClosed);
+    state.online.controller = null;
+  }
+  state.online.remoteStreams.clear();
+  state.online.participants = [];
+  state.online.ready = false;
+  state.online.roomCode = "";
+  state.online.tiles = [];
+  state.online.gridRoomSize = 0;
+  dom.onlineGrid.innerHTML = "";
+  dom.onlineShotDots.innerHTML = "";
+  dom.onlineCopyFeedback.textContent = "";
+}
+
+function createRoomController() {
+  return new window.GabutinOnline.OnlineRoomController({
+    onRosterChange(participants, info) {
+      state.online.participants = participants;
+      state.online.roomCode = info.roomCode;
+      state.online.roomSize = info.roomSize;
+      state.online.isHost = info.isHost;
+      state.online.playerIndex = info.playerIndex;
+      const self = participants.find((p) => p.playerIndex === info.playerIndex);
+      state.online.ready = self ? Boolean(self.ready) : state.online.ready;
+
+      dom.onlineRoomCode.textContent = info.roomCode || "------";
+      renderOnlineGrid();
+      updateOnlineControls();
+    },
+    onRemoteStream(peerId, stream) {
+      state.online.remoteStreams.set(peerId, stream);
+      renderOnlineGrid();
+    },
+    onCaptureStart(payload) {
+      runOnlineCaptureSequence(payload);
+    },
+    onAllPhotos(dataUrls) {
+      handleOnlineAllPhotos(dataUrls);
+    },
+    async onRetake() {
+      clearCapturedPhotos();
+      setResultFeedback("");
+      state.online.ready = state.online.isHost;
+      showScreen("online");
+      try {
+        await ensureOnlineCameraStream();
+        // Update outgoing stream references on controller for newly created tracks.
+        if (state.online.controller) {
+          state.online.controller.localStream = state.stream;
+        }
+      } catch (err) {
+        showOnlineCameraError("Kamera bermasalah", err.message);
+      }
+      renderOnlineGrid();
+      updateOnlineControls();
+    },
+    onError(message) {
+      state.isCapturing = false;
+      dom.onlineCountdown.hidden = true;
+      dom.onlineHint.textContent = message;
+      updateOnlineControls();
+    },
+    onRoomClosed(reason) {
+      stopCamera();
+      clearCapturedPhotos();
+      cleanupOnlineRoom(false);
+      state.mode = "solo";
+      setRoomSetupFeedback(reason || "Room telah ditutup oleh Host.");
+      showScreen("roomSetup");
+    },
+  });
 }
 
 function loadImage(src) {
@@ -390,7 +860,11 @@ async function renderStrip() {
     revokePreviewUrl();
     state.previewUrl = URL.createObjectURL(blob);
     dom.stripPreview.src = state.previewUrl;
-    setResultFeedback("");
+    if (state.mode === "online" && !state.online.isHost) {
+      setResultFeedback("Pilih frame dan simpan/bagikan! (Tunggu Host kalau mau foto lagi.)");
+    } else {
+      setResultFeedback("");
+    }
   } catch (_) {
     setResultFeedback("Gagal menyusun gambar. Coba pilih ulang frame.");
   }
@@ -487,6 +961,35 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function shareOrDownloadImage(blob, filename, label) {
+  const file = new File([blob], filename, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({
+        files: [file],
+        title: "Gabutin Fotobox",
+        text: `Foto seru dari Gabutin Fotobox (${SITE_URL})`,
+      });
+      setResultFeedback(`${label} berhasil dibagikan!`);
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+  downloadBlob(blob, filename);
+  setResultFeedback(`Browser belum dukung share langsung, ${label.toLowerCase()} diunduh saja ya!`);
+}
+
+async function copyTextWithFallback(text, promptMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    window.prompt(promptMsg, text);
+    return false;
+  }
+}
+
 function initFramePicker() {
   FRAMES.forEach((frame) => {
     const btn = document.createElement("button");
@@ -522,25 +1025,172 @@ function initInAppBanner() {
 
   dom.btnCopyLink.addEventListener("click", async () => {
     const url = window.location.href;
-    try {
-      await navigator.clipboard.writeText(url);
+    const copied = await copyTextWithFallback(url, "Salin link ini lalu buka di Chrome atau Safari:");
+    if (copied) {
       dom.btnCopyLink.textContent = "Tersalin!";
-    } catch (_) {
-      window.prompt("Salin link ini lalu buka di Chrome atau Safari:", url);
     }
   });
 }
 
+function openRoomSetup(roomSize) {
+  state.pendingRoomSize = roomSize;
+  dom.setupModePill.textContent = roomSize === 4 ? "Mode Ber4 (Online)" : "Mode Berdua (Online)";
+  setRoomSetupFeedback("");
+  showScreen("roomSetup");
+}
+
+function returnToHome() {
+  stopCamera();
+  clearCapturedPhotos();
+  cleanupOnlineRoom(true);
+  state.mode = "solo";
+  setResultFeedback("");
+  showScreen("home");
+}
+
 function wireEvents() {
-  dom.btnStart.addEventListener("click", async () => {
+  dom.btnModeSolo.addEventListener("click", async () => {
+    cleanupOnlineRoom(false);
+    state.mode = "solo";
     showScreen("camera");
     await startCamera();
   });
 
-  dom.btnBackHome.addEventListener("click", () => {
-    stopCamera();
-    clearCapturedPhotos();
+  dom.btnModeDuo.addEventListener("click", () => {
+    openRoomSetup(2);
+  });
+
+  dom.btnModeQuad.addEventListener("click", () => {
+    openRoomSetup(4);
+  });
+
+  dom.btnSetupBack.addEventListener("click", () => {
+    setRoomSetupFeedback("");
     showScreen("home");
+  });
+
+  dom.btnCreateRoom.addEventListener("click", async () => {
+    setRoomSetupFeedback("Membuka kamera & membuat room...");
+    dom.btnCreateRoom.disabled = true;
+    dom.btnJoinRoom.disabled = true;
+
+    try {
+      const stream = await ensureOnlineCameraStream();
+      cleanupOnlineRoom(false);
+      state.mode = "online";
+      state.online.roomSize = state.pendingRoomSize;
+      state.online.isHost = true;
+      state.online.playerIndex = 0;
+      state.online.ready = true;
+      state.online.controller = createRoomController();
+
+      const info = await state.online.controller.createRoom(
+        state.pendingRoomSize,
+        dom.inputPlayerName.value,
+        stream
+      );
+      renderOnlineShotDots(4 / info.roomSize);
+      showScreen("online");
+      renderOnlineGrid();
+      updateOnlineControls();
+      setRoomSetupFeedback("");
+    } catch (err) {
+      stopCamera();
+      cleanupOnlineRoom(false);
+      setRoomSetupFeedback(err && err.message ? err.message : "Gagal membuat room.");
+    } finally {
+      dom.btnCreateRoom.disabled = false;
+      dom.btnJoinRoom.disabled = false;
+    }
+  });
+
+  dom.btnJoinRoom.addEventListener("click", async () => {
+    const code = window.GabutinOnline.extractRoomCode(dom.inputRoomCode.value);
+    if (!code) {
+      setRoomSetupFeedback("Masukkan kode room 6 huruf atau link undangan yang valid.");
+      return;
+    }
+
+    setRoomSetupFeedback(`Membuka kamera & masuk ke room ${code}...`);
+    dom.btnCreateRoom.disabled = true;
+    dom.btnJoinRoom.disabled = true;
+
+    try {
+      const stream = await ensureOnlineCameraStream();
+      cleanupOnlineRoom(false);
+      state.mode = "online";
+      state.online.isHost = false;
+      state.online.ready = false;
+      state.online.controller = createRoomController();
+
+      const info = await state.online.controller.joinRoom(
+        code,
+        dom.inputPlayerName.value,
+        stream
+      );
+      renderOnlineShotDots(4 / info.roomSize);
+      showScreen("online");
+      renderOnlineGrid();
+      updateOnlineControls();
+      setRoomSetupFeedback("");
+    } catch (err) {
+      stopCamera();
+      cleanupOnlineRoom(false);
+      setRoomSetupFeedback(err && err.message ? err.message : "Gagal bergabung ke room.");
+    } finally {
+      dom.btnCreateRoom.disabled = false;
+      dom.btnJoinRoom.disabled = false;
+    }
+  });
+
+  dom.btnLeaveRoom.addEventListener("click", () => {
+    returnToHome();
+  });
+
+  dom.btnCopyRoomLink.addEventListener("click", async () => {
+    if (!state.online.roomCode) return;
+    const link = window.GabutinOnline.buildInviteUrl(state.online.roomCode);
+    const copied = await copyTextWithFallback(link, "Salin link room ini untuk temanmu:");
+    dom.onlineCopyFeedback.textContent = copied ? "Link room tersalin! Kirim ke temanmu." : "";
+  });
+
+  dom.btnCopyRoomCode.addEventListener("click", async () => {
+    if (!state.online.roomCode) return;
+    const copied = await copyTextWithFallback(state.online.roomCode, "Salin kode room ini:");
+    dom.onlineCopyFeedback.textContent = copied ? `Kode ${state.online.roomCode} tersalin!` : "";
+  });
+
+  dom.btnOnlineRetryCamera.addEventListener("click", async () => {
+    try {
+      const stream = await ensureOnlineCameraStream();
+      if (state.online.controller) {
+        state.online.controller.localStream = stream;
+      }
+      renderOnlineGrid();
+      updateOnlineControls();
+    } catch (err) {
+      showOnlineCameraError("Kamera bermasalah", err.message);
+    }
+  });
+
+  dom.btnOnlineReady.addEventListener("click", () => {
+    if (!state.online.controller || state.online.isHost || state.isCapturing) return;
+    state.online.ready = !state.online.ready;
+    state.online.controller.setReady(state.online.ready);
+    updateOnlineControls();
+  });
+
+  dom.btnOnlineStart.addEventListener("click", () => {
+    if (!state.online.controller || !state.online.isHost || state.isCapturing) return;
+    state.online.controller.hostStartCapture();
+  });
+
+  dom.btnBackHome.addEventListener("click", () => {
+    returnToHome();
+  });
+
+  dom.btnResultHome.addEventListener("click", () => {
+    returnToHome();
   });
 
   dom.btnRetryCamera.addEventListener("click", () => {
@@ -574,36 +1224,54 @@ function wireEvents() {
     }
   });
 
-  dom.btnShare.addEventListener("click", async () => {
+  dom.btnShareStory.addEventListener("click", async () => {
     if (!state.stripBlob) return;
-    const file = new File([state.stripBlob], "gabutin-fotobox-strip.png", { type: "image/png" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({
-          files: [file],
-          title: "Gabutin Fotobox",
-          text: `Foto seru dari Gabutin Fotobox (${SITE_URL})`,
-        });
-        setResultFeedback("Berhasil dibagikan!");
-        return;
-      } catch (err) {
-        if (err && err.name === "AbortError") return;
+    dom.btnShareStory.disabled = true;
+    setResultFeedback("Menyiapkan Kartu Story untuk dibagikan...");
+    try {
+      const storyBlob = await renderStoryCardBlob();
+      if (storyBlob) {
+        await shareOrDownloadImage(storyBlob, "gabutin-fotobox-story.png", "Kartu Story");
       }
+    } catch (_) {
+      setResultFeedback("Gagal membagikan Kartu Story.");
+    } finally {
+      dom.btnShareStory.disabled = false;
     }
-    downloadBlob(state.stripBlob, "gabutin-fotobox-strip.png");
-    setResultFeedback("Browser belum dukung share langsung, strip diunduh saja ya!");
+  });
+
+  dom.btnShareStrip.addEventListener("click", async () => {
+    if (!state.stripBlob) return;
+    dom.btnShareStrip.disabled = true;
+    try {
+      await shareOrDownloadImage(state.stripBlob, "gabutin-fotobox-strip.png", "Strip Foto");
+    } catch (_) {
+      setResultFeedback("Gagal membagikan Strip Foto.");
+    } finally {
+      dom.btnShareStrip.disabled = false;
+    }
   });
 
   dom.btnRetake.addEventListener("click", async () => {
+    if (state.mode === "online") {
+      if (state.online.controller && state.online.isHost) {
+        state.online.controller.hostRequestRetake();
+      }
+      return;
+    }
     clearCapturedPhotos();
     setResultFeedback("");
     showScreen("camera");
     await startCamera();
   });
 
-  window.addEventListener("pagehide", stopCamera);
+  window.addEventListener("pagehide", () => {
+    stopCamera();
+    cleanupOnlineRoom(true);
+  });
 
   document.addEventListener("visibilitychange", () => {
+    if (state.mode !== "solo") return;
     if (document.hidden) {
       stopCamera();
     } else if (state.activeScreen === "camera" && !state.stream && dom.cameraError.hidden) {
@@ -616,7 +1284,23 @@ function wireEvents() {
   });
 }
 
+function checkInviteQueryOnBoot() {
+  const params = new URLSearchParams(window.location.search);
+  const rawRoom = params.get("room");
+  if (!rawRoom || !window.GabutinOnline) return false;
+  const code = window.GabutinOnline.extractRoomCode(rawRoom);
+  if (!code) return false;
+
+  dom.inputRoomCode.value = code;
+  dom.setupModePill.textContent = "Gabung Room";
+  setRoomSetupFeedback(`Kamu diundang ke room ${code}. Klik Gabung Room untuk masuk!`);
+  showScreen("roomSetup");
+  return true;
+}
+
 initInAppBanner();
 initFramePicker();
 wireEvents();
-showScreen("home");
+if (!checkInviteQueryOnBoot()) {
+  showScreen("home");
+}
