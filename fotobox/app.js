@@ -109,6 +109,7 @@ const dom = {
   btnCapture: document.getElementById("btn-capture"),
   btnResultHome: document.getElementById("btn-result-home"),
   stripPreview: document.getElementById("strip-preview"),
+  framePickerNote: document.getElementById("frame-picker-note"),
   framePicker: document.getElementById("frame-picker"),
   btnSaveStrip: document.getElementById("btn-save-strip"),
   btnSaveStory: document.getElementById("btn-save-story"),
@@ -695,6 +696,12 @@ async function handleOnlineAllPhotos(dataUrls) {
 }
 
 function updateResultActionVisibility() {
+  const isGuestOnline = state.mode === "online" && !state.online.isHost;
+  dom.framePickerNote.hidden = !isGuestOnline;
+  dom.framePicker.querySelectorAll(".frame-option").forEach((btn) => {
+    btn.disabled = isGuestOnline;
+  });
+
   if (state.mode === "online") {
     dom.btnResultHome.textContent = "Keluar Room";
     if (state.online.isHost) {
@@ -752,6 +759,10 @@ function createRoomController() {
     },
     onAllPhotos(dataUrls) {
       handleOnlineAllPhotos(dataUrls);
+    },
+    onFrameChange(frameId) {
+      if (state.mode !== "online" || state.online.isHost) return;
+      setSelectedFrame(frameId, state.activeScreen === "result");
     },
     async onRetake() {
       clearCapturedPhotos();
@@ -869,7 +880,7 @@ async function renderStrip() {
     state.previewUrl = URL.createObjectURL(blob);
     dom.stripPreview.src = state.previewUrl;
     if (state.mode === "online" && !state.online.isHost) {
-      setResultFeedback("Pilih frame dan simpan/bagikan! (Tunggu Host kalau mau foto lagi.)");
+      setResultFeedback("Frame mengikuti pilihan Host. Kamu bisa langsung simpan atau bagikan!");
     } else {
       setResultFeedback("");
     }
@@ -998,6 +1009,17 @@ async function copyTextWithFallback(text, promptMsg) {
   }
 }
 
+function setSelectedFrame(frameId, shouldRender) {
+  if (!FRAMES.some((f) => f.id === frameId)) return;
+  state.selectedFrameId = frameId;
+  dom.framePicker.querySelectorAll(".frame-option").forEach((el) => {
+    el.setAttribute("aria-pressed", String(el.dataset.frameId === frameId));
+  });
+  if (shouldRender && state.photos.length === 4) {
+    renderStrip();
+  }
+}
+
 function initFramePicker() {
   FRAMES.forEach((frame) => {
     const btn = document.createElement("button");
@@ -1015,12 +1037,12 @@ function initFramePicker() {
 
     btn.append(thumb, label);
     btn.addEventListener("click", () => {
+      if (state.mode === "online" && !state.online.isHost) return;
       if (state.selectedFrameId === frame.id) return;
-      state.selectedFrameId = frame.id;
-      dom.framePicker.querySelectorAll(".frame-option").forEach((el) => {
-        el.setAttribute("aria-pressed", String(el.dataset.frameId === frame.id));
-      });
-      renderStrip();
+      setSelectedFrame(frame.id, true);
+      if (state.mode === "online" && state.online.isHost && state.online.controller) {
+        state.online.controller.hostSetFrame(frame.id);
+      }
     });
 
     dom.framePicker.appendChild(btn);
@@ -1095,6 +1117,7 @@ function wireEvents() {
       state.online.playerIndex = 0;
       state.online.ready = true;
       state.online.controller = createRoomController();
+      state.online.controller.currentFrameId = state.selectedFrameId;
 
       const info = await state.online.controller.createRoom(
         state.pendingRoomSize,

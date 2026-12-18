@@ -119,6 +119,7 @@
       this._sharedStreamPeers = new Set();
       this.collectedShots = [];
       this.receivedFinalShots = [];
+      this.currentFrameId = "";
       this.isCapturing = false;
       this.destroyed = false;
       this._joinTimeoutId = null;
@@ -419,6 +420,9 @@
       if (allDone) {
         const finalPhotos = this.collectedShots.slice();
         this.isCapturing = false;
+        if (this.currentFrameId) {
+          this._sendCtrlSafe({ type: "frame_change", frameId: this.currentFrameId });
+        }
         for (let i = 0; i < 4; i += 1) {
           this._sendShotSafe({
             kind: "final_shot",
@@ -430,6 +434,12 @@
           this.cb.onAllPhotos(finalPhotos);
         }
       }
+    }
+
+    hostSetFrame(frameId) {
+      if (!this.isHost || !frameId || this.destroyed) return;
+      this.currentFrameId = frameId;
+      this._sendCtrlSafe({ type: "frame_change", frameId });
     }
 
     hostStartCapture() {
@@ -632,6 +642,14 @@
           }
 
           if (!settled || peerId !== this.hostPeerId) return;
+
+          if (msg.type === "frame_change" && typeof msg.frameId === "string") {
+            this.currentFrameId = msg.frameId;
+            if (this.cb.onFrameChange) {
+              this.cb.onFrameChange(msg.frameId);
+            }
+            return;
+          }
 
           if (msg.type === "roster") {
             this.participants = Array.isArray(msg.participants) ? msg.participants : [];

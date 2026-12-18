@@ -154,6 +154,15 @@ p {
   transform: rotate(8deg);
 }
 
+.home-top-bar {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  justify-content: flex-start;
+}
+
 .home-card {
   position: relative;
   z-index: 1;
@@ -782,6 +791,22 @@ p {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 12px;
+}
+
+.frame-picker-note {
+  margin: -4px 0 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+.frame-option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.frame-option[aria-pressed="true"]:disabled {
+  opacity: 1;
 }
 
 .frame-option {
