@@ -1,0 +1,21 @@
+# AI agent / local notes
+.agents/
+
+# Environment & secrets (penting nanti saat ada payment/backend)
+.env
+.env.local
+.env.*.local
+.dev.vars
+
+# Dependencies & build/deploy cache
+node_modules/
+.wrangler/
+dist/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.log

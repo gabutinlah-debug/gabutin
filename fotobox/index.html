@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gabutin Fotobox — Photobooth Online Mahasiswa</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div id="inapp-banner" class="inapp-banner" role="alert" hidden>
+    <p>Untuk pengalaman terbaik, buka Gabutin Fotobox di Chrome atau Safari.</p>
+    <button id="btn-copy-link" type="button" class="btn btn-small btn-yellow">Salin Link</button>
+  </div>
+
+  <main class="app-shell">
+    <!-- Layar Awal -->
+    <section id="screen-home" class="screen screen-home">
+      <div class="doodle-layer" aria-hidden="true">
+        <svg class="sticker sticker-star" viewBox="0 0 64 64">
+          <path d="M32 4 L39 23 L59 24 L43 36 L49 56 L32 45 L15 56 L21 36 L5 24 L25 23 Z" fill="#FFD166" stroke="#302B35" stroke-width="4" stroke-linejoin="round"/>
+        </svg>
+        <svg class="sticker sticker-heart" viewBox="0 0 64 64">
+          <path d="M32 54 C14 42 6 31 6 20 C6 12 12 6 20 6 C25 6 30 9 32 14 C34 9 39 6 44 6 C52 6 58 12 58 20 C58 31 50 42 32 54 Z" fill="#FF6B8A" stroke="#302B35" stroke-width="4" stroke-linejoin="round"/>
+        </svg>
+        <svg class="sticker sticker-cam" viewBox="0 0 72 60">
+          <rect x="4" y="12" width="64" height="44" rx="12" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+          <path d="M22 12 L27 4 L45 4 L50 12 Z" fill="#FFD166" stroke="#302B35" stroke-width="4" stroke-linejoin="round"/>
+          <circle cx="36" cy="34" r="13" fill="#FFF6E9" stroke="#302B35" stroke-width="4"/>
+          <circle cx="36" cy="34" r="6" fill="#8E9BFF"/>
+          <circle cx="55" cy="22" r="3.5" fill="#FF6B8A"/>
+        </svg>
+      </div>
+
+      <div class="home-card">
+        <a href="../" class="hub-link">← Kembali ke Gabutin</a>
+        <span class="brand-pill">gabutin</span>
+        <h1>Gabutin Fotobox</h1>
+        <p class="home-desc">
+          Lagi gabut di kosan atau nunggu kelas? Yuk pose 4 kali bareng temen, pilih frame lucu, lalu langsung simpan atau share!
+        </p>
+        <button id="btn-start" type="button" class="btn btn-primary btn-lg">Mulai Foto</button>
+        <p class="privacy-note">Semua foto diproses langsung di HP/laptop kamu, nggak diunggah ke mana-mana.</p>
+      </div>
+    </section>
+
+    <!-- Layar Kamera -->
+    <section id="screen-camera" class="screen screen-camera" hidden>
+      <header class="top-bar">
+        <button id="btn-back-home" type="button" class="btn btn-ghost btn-small">Kembali</button>
+        <span id="shot-status" class="status-pill" aria-live="polite">Siap foto (4 pose)</span>
+      </header>
+
+      <div id="shot-dots" class="shot-dots" aria-hidden="true">
+        <span class="shot-dot">1</span>
+        <span class="shot-dot">2</span>
+        <span class="shot-dot">3</span>
+        <span class="shot-dot">4</span>
+      </div>
+
+      <div class="camera-stage">
+        <video id="camera-video" autoplay playsinline muted></video>
+        <div id="countdown" class="countdown-overlay" aria-live="assertive" hidden>
+          <span id="countdown-label" class="countdown-label">Pose 1 / 4</span>
+          <span id="countdown-num" class="countdown-num">3</span>
+        </div>
+        <div id="flash" class="flash-overlay" aria-hidden="true"></div>
+
+        <div id="camera-error" class="camera-error" role="alert" hidden>
+          <p id="camera-error-title" class="error-title"></p>
+          <p id="camera-error-detail" class="error-detail"></p>
+          <button id="btn-retry-camera" type="button" class="btn btn-yellow">Coba Lagi</button>
+        </div>
+      </div>
+
+      <div class="camera-controls">
+        <button id="btn-capture" type="button" class="btn btn-primary btn-lg">Ambil 4 Foto</button>
+        <p class="camera-hint">Setiap foto diberi jeda countdown 3 detik (total 4 pose otomatis).</p>
+      </div>
+    </section>
+
+    <!-- Layar Hasil -->
+    <section id="screen-result" class="screen screen-result" hidden>
+      <header class="top-bar">
+        <span class="brand-pill">gabutin</span>
+        <span class="status-pill">Jadi deh!</span>
+      </header>
+
+      <div class="result-layout">
+        <div class="preview-panel">
+          <img id="strip-preview" class="strip-preview" alt="Hasil photo strip Gabutin Fotobox">
+        </div>
+
+        <div class="result-controls">
+          <div class="control-box">
+            <h2>Pilih Frame</h2>
+            <div id="frame-picker" class="frame-picker" role="group" aria-label="Pilihan frame photo strip"></div>
+          </div>
+
+          <div class="action-grid">
+            <button id="btn-save-strip" type="button" class="btn btn-primary">Simpan Strip</button>
+            <button id="btn-save-story" type="button" class="btn btn-blue">Simpan Kartu Story</button>
+            <button id="btn-share" type="button" class="btn btn-mint">Bagikan</button>
+            <button id="btn-retake" type="button" class="btn btn-yellow">Foto Lagi</button>
+          </div>
+          <p id="result-feedback" class="result-feedback" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
