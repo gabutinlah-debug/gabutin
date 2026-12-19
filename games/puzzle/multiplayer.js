@@ -106,7 +106,12 @@
   }
 
   function ensureFirebase() {
-    if (firebaseReadyPromise) return firebaseReadyPromise;
+    if (firebaseReadyPromise) {
+      return firebaseReadyPromise.then(function (db) {
+        if (db && typeof db.goOnline === "function") db.goOnline();
+        return db;
+      });
+    }
     firebaseReadyPromise = loadScript(FIREBASE_APP_CDN)
       .then(function () {
         return loadScript(FIREBASE_DB_CDN);
@@ -258,9 +263,7 @@
           }
           return ref.set(roomData).then(function () {
             try {
-              ref.child("players/p1").onDisconnect().remove();
-              ref.child("coop/locks/p1").onDisconnect().remove();
-              ref.child("coop/drags/p1").onDisconnect().remove();
+              ref.onDisconnect().remove();
             } catch (err) {
               // Ignore disconnect hook failures.
             }
@@ -385,6 +388,20 @@
 
     return ensureFirebase().then(function (db) {
       var ref = db.ref("rooms/" + safeCode);
+      var goOffline = function () {
+        if (typeof db.goOffline === "function") db.goOffline();
+      };
+      if (role === "p1") {
+        try {
+          ref.onDisconnect().cancel();
+        } catch (err) {
+          // Ignore.
+        }
+        return ref.remove().then(goOffline, function (err) {
+          goOffline();
+          throw err;
+        });
+      }
       try {
         ref.child("players/" + role).onDisconnect().cancel();
         ref.child("coop/locks/" + role).onDisconnect().cancel();
@@ -392,15 +409,16 @@
       } catch (err) {
         // Ignore.
       }
-      if (role === "p1") {
-        return ref.remove();
-      }
       var updates = {};
       updates["players/" + role] = null;
       updates["coop/locks/" + role] = null;
       updates["coop/drags/" + role] = null;
-      return ref.update(updates);
+      return ref.update(updates).then(goOffline, function (err) {
+        goOffline();
+        throw err;
+      });
     }).catch(function () {
+      if (fbDb && typeof fbDb.goOffline === "function") fbDb.goOffline();
       // Ignore cleanup errors on unload.
     });
   }

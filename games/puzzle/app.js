@@ -12,6 +12,8 @@
   var SNAP_GLOW_MS = 380;
   var LOCK_TTL_MS = 10000;
   var DRAG_THROTTLE_MS = 75;
+  var MP_IDLE_TIMEOUT_MS = 20 * 60 * 1000;
+  var MP_IDLE_CHECK_MS = 30 * 1000;
 
   var BUILTIN_IMAGES = [
     { id: "kantin", name: "Kantin Kampus", src: "images/kantin.svg" },
@@ -158,7 +160,9 @@
       coopVersion: 0,
       lastRemoteBoardTs: 0,
       lobbyCustomPhoto: null,
-      leaving: false
+      leaving: false,
+      lastActivityMs: 0,
+      idleTimer: 0
     }
   };
 
@@ -393,8 +397,38 @@
     els.mpCountdown.hidden = true;
   }
 
+  function touchMpActivity() {
+    if (app.mp.active) {
+      app.mp.lastActivityMs = Date.now();
+    }
+  }
+
+  function stopMpIdleTimer() {
+    if (app.mp.idleTimer) {
+      clearInterval(app.mp.idleTimer);
+      app.mp.idleTimer = 0;
+    }
+  }
+
+  function checkMpIdle() {
+    if (!app.mp.active) {
+      stopMpIdleTimer();
+      return;
+    }
+    if (Date.now() - app.mp.lastActivityMs >= MP_IDLE_TIMEOUT_MS) {
+      exitMpRoom("Koneksi diputus otomatis karena tidak ada aktivitas selama 20 menit.");
+    }
+  }
+
+  function startMpIdleTimer() {
+    stopMpIdleTimer();
+    app.mp.lastActivityMs = Date.now();
+    app.mp.idleTimer = setInterval(checkMpIdle, MP_IDLE_CHECK_MS);
+  }
+
   function resetMpState(keepTab) {
     clearCountdownTimer();
+    stopMpIdleTimer();
     if (app.mp.unsubscribe) {
       app.mp.unsubscribe();
       app.mp.unsubscribe = null;
@@ -997,6 +1031,7 @@
     showScreen("lobby");
     if (app.mp.unsubscribe) app.mp.unsubscribe();
     app.mp.unsubscribe = MP.subscribeRoom(res.code, handleRoomSnapshot);
+    startMpIdleTimer();
   }
 
   /* ---------------- Setup UI ---------------- */
@@ -2506,6 +2541,16 @@
 
   els.btnLeaveRoomResult.addEventListener("click", function () {
     exitMpRoom("");
+  });
+
+  ["pointerdown", "keydown", "touchstart", "wheel"].forEach(function (evName) {
+    window.addEventListener(evName, touchMpActivity, { passive: true });
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && app.mp.active) {
+      checkMpIdle();
+    }
   });
 
   window.addEventListener("beforeunload", function () {
