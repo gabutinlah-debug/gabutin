@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Gabutin Puzzle — Jigsaw Solo Mahasiswa</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="shapes.js" defer></script>
+  <script src="game.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="app-root">
+    <!-- Layar Setup: Pilih Gambar & Tingkat -->
+    <section id="screen-setup" class="screen screen-setup">
+      <div class="setup-shell">
+        <div class="setup-top-bar">
+          <a href="../../" class="btn btn-ghost btn-nav">← Kembali ke Gabutin</a>
+          <span class="brand-pill">gabutin</span>
+        </div>
+
+        <header class="setup-hero">
+          <h1>Gabutin Puzzle</h1>
+          <p class="setup-subtitle">Pilih gambar kesukaanmu, atur tingkatnya, terus susun kepingannya sampai utuh!</p>
+        </header>
+
+        <section class="panel" aria-labelledby="heading-images">
+          <div class="panel-head">
+            <h2 id="heading-images">1. Pilih Gambar</h2>
+            <span class="panel-hint">Bisa pakai foto sendiri juga (diproses lokal)</span>
+          </div>
+
+          <div id="image-grid" class="image-grid" role="radiogroup" aria-label="Pilihan gambar puzzle"></div>
+
+          <div class="upload-row">
+            <input id="input-photo" type="file" accept="image/*" hidden>
+            <button id="btn-upload-photo" type="button" class="btn btn-yellow btn-upload">
+              Pakai Foto Sendiri
+            </button>
+            <span id="photo-feedback" class="inline-feedback" aria-live="polite"></span>
+          </div>
+          <p class="privacy-note">Foto sendiri tidak pernah diunggah, dikirim, atau disimpan permanen.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="heading-levels">
+          <div class="panel-head">
+            <h2 id="heading-levels">2. Pilih Tingkat</h2>
+            <span id="level-record-note" class="panel-hint">Target santai, game tetap jalan kalau lewat</span>
+          </div>
+
+          <div id="level-grid" class="level-grid" role="radiogroup" aria-label="Pilihan tingkat kesulitan"></div>
+        </section>
+
+        <div class="setup-cta">
+          <button id="btn-start" type="button" class="btn btn-primary btn-lg">Mulai Puzzle</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Layar Main: 100dvh tanpa scroll, satu kanvas papan + tray -->
+    <section id="screen-play" class="screen screen-play" hidden>
+      <header class="play-hud">
+        <button id="btn-play-back" type="button" class="btn btn-ghost btn-icon-label" aria-label="Kembali ke menu pilih gambar">
+          ← <span class="back-text">Kembali</span>
+        </button>
+
+        <div class="hud-stats" aria-label="Statistik permainan">
+          <div class="stat-chip stat-timer">
+            <span class="stat-label">Waktu</span>
+            <strong id="hud-timer" class="stat-value">00:00.00</strong>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-label">Target</span>
+            <strong id="hud-target" class="stat-value">03:00</strong>
+          </div>
+          <div class="stat-chip stat-moves">
+            <span class="stat-label">Langkah</span>
+            <strong id="hud-moves" class="stat-value">0</strong>
+          </div>
+        </div>
+
+        <button id="btn-ref-preview" type="button" class="ref-thumb-wrap" aria-label="Gambar acuan puzzle" title="Gambar acuan">
+          <img id="ref-thumb-img" class="ref-thumb" alt="Gambar acuan puzzle">
+        </button>
+      </header>
+
+      <div id="canvas-wrap" class="canvas-wrap">
+        <canvas id="puzzle-canvas" aria-label="Area papan dan kepingan jigsaw puzzle"></canvas>
+      </div>
+
+      <footer class="play-footer">
+        <div id="hud-progress" class="progress-pill" aria-live="polite" aria-atomic="true">0 / 9 terpasang</div>
+        <button id="btn-tidy" type="button" class="btn btn-yellow btn-tidy">Rapikan</button>
+      </footer>
+    </section>
+
+    <!-- Layar Hasil -->
+    <section id="screen-result" class="screen screen-result" hidden>
+      <div class="result-shell">
+        <div class="setup-top-bar">
+          <span class="brand-pill">gabutin</span>
+          <span id="result-target-pill" class="status-pill is-hit">Target tercapai!</span>
+        </div>
+
+        <div class="result-card">
+          <h1>Puzzle Utuh!</h1>
+
+          <div class="result-preview-wrap">
+            <img id="result-image" class="result-image" alt="Gambar puzzle yang sudah selesai">
+          </div>
+
+          <dl class="result-stats">
+            <div class="result-stat">
+              <dt>Tingkat</dt>
+              <dd id="res-level">-</dd>
+            </div>
+            <div class="result-stat">
+              <dt>Keping</dt>
+              <dd id="res-pieces">-</dd>
+            </div>
+            <div class="result-stat">
+              <dt>Waktu</dt>
+              <dd id="res-time">-</dd>
+            </div>
+            <div class="result-stat">
+              <dt>Target</dt>
+              <dd id="res-target">-</dd>
+            </div>
+            <div class="result-stat">
+              <dt>Langkah</dt>
+              <dd id="res-moves">-</dd>
+            </div>
+            <div class="result-stat">
+              <dt>Rekor Terbaik</dt>
+              <dd id="res-best">-</dd>
+            </div>
+          </dl>
+
+          <p id="result-record-banner" class="record-banner" aria-live="polite" hidden></p>
+
+          <div class="result-actions-primary">
+            <button id="btn-save-story" type="button" class="btn btn-primary">Simpan Kartu Story</button>
+            <button id="btn-share-story" type="button" class="btn btn-blue">Bagikan</button>
+          </div>
+
+          <p id="share-feedback" class="inline-feedback result-feedback" aria-live="polite"></p>
+
+          <div class="result-actions-secondary">
+            <button id="btn-play-again" type="button" class="btn btn-mint">Main Lagi</button>
+            <button id="btn-change-level" type="button" class="btn btn-yellow">Ganti Tingkat</button>
+            <button id="btn-change-image" type="button" class="btn btn-ghost">Ganti Gambar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Pratinjau acuan diperbesar (opsional saat gambar kecil diketuk) -->
+  <div id="ref-modal" class="ref-modal" role="dialog" aria-modal="true" aria-label="Gambar acuan diperbesar" hidden>
+    <div class="ref-modal-box">
+      <img id="ref-modal-img" class="ref-modal-img" alt="Gambar acuan diperbesar">
+      <button id="btn-close-ref" type="button" class="btn btn-yellow">Tutup</button>
+    </div>
+  </div>
+</body>
+</html>

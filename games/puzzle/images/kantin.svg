@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <!-- Kantin Kampus: 5x5 rich colorful flat scene -->
+  <!-- Row 0: awning & hanging lamps & ceiling fans -->
+  <rect x="0" y="0" width="1000" height="220" fill="#FFE6C7"/>
+  <path d="M0,0 L125,0 L125,130 Q62,175 0,130 Z" fill="#FF6B8A"/>
+  <path d="M125,0 L250,0 L250,130 Q187,175 125,130 Z" fill="#FFF6E9"/>
+  <path d="M250,0 L375,0 L375,130 Q312,175 250,130 Z" fill="#75D5C8"/>
+  <path d="M375,0 L500,0 L500,130 Q437,175 375,130 Z" fill="#FFD166"/>
+  <path d="M500,0 L625,0 L625,130 Q562,175 500,130 Z" fill="#8E9BFF"/>
+  <path d="M625,0 L750,0 L750,130 Q687,175 625,130 Z" fill="#FF6B8A"/>
+  <path d="M750,0 L875,0 L875,130 Q812,175 750,130 Z" fill="#FFF6E9"/>
+  <path d="M875,0 L1000,0 L1000,130 Q937,175 875,130 Z" fill="#75D5C8"/>
+  <!-- Bunting triangles & lamps -->
+  <line x1="0" y1="150" x2="1000" y2="150" stroke="#302B35" stroke-width="5"/>
+  <polygon points="50,150 90,150 70,198" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <polygon points="150,150 190,150 170,198" fill="#8E9BFF" stroke="#302B35" stroke-width="4"/>
+  <polygon points="270,150 310,150 290,198" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <polygon points="410,150 450,150 430,198" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+  <polygon points="550,150 590,150 570,198" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <polygon points="690,150 730,150 710,198" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+  <polygon points="820,150 860,150 840,198" fill="#8E9BFF" stroke="#302B35" stroke-width="4"/>
+  <polygon points="920,150 960,150 940,198" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <!-- Hanging lamps -->
+  <line x1="115" y1="130" x2="115" y2="195" stroke="#302B35" stroke-width="6"/>
+  <path d="M75,235 Q115,175 155,235 Z" fill="#FFD166" stroke="#302B35" stroke-width="6"/>
+  <circle cx="115" cy="238" r="14" fill="#FFF6E9"/>
+  <line x1="495" y1="130" x2="495" y2="185" stroke="#302B35" stroke-width="6"/>
+  <path d="M450,228 Q495,168 540,228 Z" fill="#FF6B8A" stroke="#302B35" stroke-width="6"/>
+  <circle cx="495" cy="230" r="14" fill="#FFD166"/>
+  <line x1="885" y1="130" x2="885" y2="195" stroke="#302B35" stroke-width="6"/>
+  <path d="M845,235 Q885,175 925,235 Z" fill="#75D5C8" stroke="#302B35" stroke-width="6"/>
+  <circle cx="885" cy="238" r="14" fill="#FFF6E9"/>
+  <!-- Row 1: tiled wall, menu boards, clock, posters, shelf -->
+  <rect x="0" y="220" width="1000" height="290" fill="#BFECE5"/>
+  <path d="M0,290 H1000 M0,360 H1000 M0,430 H1000 M100,220 V510 M200,220 V510 M300,220 V510 M400,220 V510 M500,220 V510 M600,220 V510 M700,220 V510 M800,220 V510 M900,220 V510" stroke="#75D5C8" stroke-width="4"/>
+  <!-- Left Menu Board -->
+  <rect x="30" y="255" width="215" height="215" rx="18" fill="#302B35"/>
+  <rect x="46" y="271" width="183" height="183" rx="10" fill="#463E4D"/>
+  <rect x="64" y="292" width="146" height="22" rx="6" fill="#FFD166"/>
+  <rect x="64" y="330" width="105" height="14" rx="5" fill="#FF6B8A"/>
+  <rect x="178" y="330" width="32" height="14" rx="5" fill="#FFF6E9"/>
+  <rect x="64" y="358" width="90" height="14" rx="5" fill="#75D5C8"/>
+  <rect x="178" y="358" width="32" height="14" rx="5" fill="#FFF6E9"/>
+  <rect x="64" y="386" width="100" height="14" rx="5" fill="#8E9BFF"/>
+  <rect x="178" y="386" width="32" height="14" rx="5" fill="#FFF6E9"/>
+  <rect x="64" y="414" width="84" height="14" rx="5" fill="#FFD166"/>
+  <rect x="178" y="414" width="32" height="14" rx="5" fill="#FFF6E9"/>
+  <!-- Center Sign & Clock -->
+  <rect x="275" y="248" width="250" height="90" rx="20" fill="#FF6B8A" stroke="#302B35" stroke-width="6"/>
+  <text x="400" y="308" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="46" fill="#FFF6E9">KANTIN</text>
+  <!-- Framed food posters below sign -->
+  <rect x="275" y="362" width="115" height="118" rx="12" fill="#FFF6E9" stroke="#302B35" stroke-width="5"/>
+  <circle cx="332" cy="415" r="34" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <path d="M308,412 Q332,386 356,412 Z" fill="#FF6B8A"/>
+  <rect x="410" y="362" width="115" height="118" rx="12" fill="#FFF6E9" stroke="#302B35" stroke-width="5"/>
+  <rect x="444" y="392" width="46" height="62" rx="10" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+  <line x1="468" y1="392" x2="480" y2="372" stroke="#FF6B8A" stroke-width="6" stroke-linecap="round"/>
+  <!-- Wall Clock -->
+  <circle cx="622" cy="312" r="56" fill="#FFF6E9" stroke="#302B35" stroke-width="6"/>
+  <circle cx="622" cy="312" r="46" fill="#FFD166"/>
+  <circle cx="622" cy="312" r="36" fill="#FFF6E9"/>
+  <line x1="622" y1="312" x2="622" y2="285" stroke="#302B35" stroke-width="6" stroke-linecap="round"/>
+  <line x1="622" y1="312" x2="644" y2="322" stroke="#FF6B8A" stroke-width="5" stroke-linecap="round"/>
+  <!-- Spice/Jar Shelf -->
+  <rect x="556" y="422" width="140" height="14" rx="5" fill="#302B35"/>
+  <rect x="568" y="382" width="32" height="40" rx="6" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <rect x="610" y="372" width="34" height="50" rx="6" fill="#8E9BFF" stroke="#302B35" stroke-width="4"/>
+  <rect x="654" y="388" width="30" height="34" rx="6" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <!-- Right Window with Campus Trees -->
+  <rect x="730" y="252" width="236" height="218" rx="18" fill="#8E9BFF" stroke="#302B35" stroke-width="7"/>
+  <circle cx="785" cy="300" r="24" fill="#FFD166"/>
+  <rect x="770" y="380" width="20" height="90" fill="#8B5A2B"/>
+  <circle cx="780" cy="378" r="38" fill="#46B48F"/>
+  <circle cx="885" cy="390" r="52" fill="#75D5C8"/>
+  <circle cx="930" cy="405" r="36" fill="#46B48F"/>
+  <line x1="848" y1="252" x2="848" y2="470" stroke="#302B35" stroke-width="7"/>
+  <line x1="730" y1="365" x2="966" y2="365" stroke="#302B35" stroke-width="7"/>
+  <!-- Row 2: Serving Counter with foods, display glass, drinks -->
+  <rect x="0" y="510" width="1000" height="52" fill="#FFD166" stroke="#302B35" stroke-width="6"/>
+  <!-- Glass Display Case (left) -->
+  <rect x="38" y="438" width="265" height="90" rx="14" fill="#FFF6E9" fill-opacity="0.72" stroke="#302B35" stroke-width="5"/>
+  <!-- Gorengan & Roti -->
+  <circle cx="86" cy="500" r="22" fill="#E39D46" stroke="#302B35" stroke-width="4"/>
+  <ellipse cx="142" cy="502" rx="28" ry="18" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <circle cx="204" cy="498" r="20" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <ellipse cx="258" cy="502" rx="26" ry="18" fill="#8E9BFF" stroke="#302B35" stroke-width="4"/>
+  <!-- Mie Ayam Bowl -->
+  <path d="M352,475 L468,475 Q456,528 410,528 Q364,528 352,475 Z" fill="#FF6B8A" stroke="#302B35" stroke-width="5"/>
+  <ellipse cx="410" cy="474" rx="54" ry="16" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <circle cx="394" cy="472" r="10" fill="#46B48F"/>
+  <circle cx="426" cy="470" r="9" fill="#FFF6E9"/>
+  <line x1="432" y1="440" x2="476" y2="470" stroke="#302B35" stroke-width="5" stroke-linecap="round"/>
+  <line x1="446" y1="434" x2="486" y2="466" stroke="#302B35" stroke-width="5" stroke-linecap="round"/>
+  <!-- Es Teh & Es Jeruk Pitchers -->
+  <rect x="524" y="424" width="66" height="100" rx="12" fill="#E39D46" stroke="#302B35" stroke-width="5"/>
+  <rect x="536" y="438" width="24" height="22" rx="4" fill="#FFF6E9" opacity="0.8"/>
+  <rect x="612" y="432" width="62" height="92" rx="12" fill="#FF9F45" stroke="#302B35" stroke-width="5"/>
+  <circle cx="642" cy="462" r="14" fill="#FFD166"/>
+  <!-- Rice Cooker & Plate Stack -->
+  <rect x="716" y="446" width="96" height="80" rx="22" fill="#FFF6E9" stroke="#302B35" stroke-width="5"/>
+  <rect x="716" y="476" width="96" height="24" fill="#FF6B8A"/>
+  <circle cx="764" cy="488" r="7" fill="#FFD166" stroke="#302B35" stroke-width="3"/>
+  <!-- Plate stack + Potted plant -->
+  <rect x="836" y="502" width="62" height="10" rx="5" fill="#FFF6E9" stroke="#302B35" stroke-width="4"/>
+  <rect x="836" y="490" width="62" height="10" rx="5" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+  <rect x="836" y="478" width="62" height="10" rx="5" fill="#FFF6E9" stroke="#302B35" stroke-width="4"/>
+  <polygon points="920,484 974,484 964,524 930,524" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <ellipse cx="934" cy="462" rx="14" ry="26" transform="rotate(-25 934 462)" fill="#46B48F" stroke="#302B35" stroke-width="4"/>
+  <ellipse cx="962" cy="460" rx="14" ry="26" transform="rotate(25 962 460)" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+  <!-- Counter Front Panel (colorful vertical stripes) -->
+  <rect x="0" y="562" width="1000" height="205" fill="#8E9BFF" stroke="#302B35" stroke-width="6"/>
+  <rect x="28" y="586" width="140" height="156" rx="14" fill="#FFF6E9" stroke="#302B35" stroke-width="5"/>
+  <circle cx="98" cy="645" r="34" fill="#FF6B8A"/>
+  <rect x="64" y="692" width="68" height="24" rx="8" fill="#FFD166"/>
+  <rect x="196" y="586" width="140" height="156" rx="14" fill="#75D5C8" stroke="#302B35" stroke-width="5"/>
+  <polygon points="266,608 312,688 220,688" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <rect x="234" y="700" width="64" height="20" rx="8" fill="#302B35"/>
+  <rect x="364" y="586" width="272" height="156" rx="14" fill="#FFD166" stroke="#302B35" stroke-width="5"/>
+  <rect x="394" y="616" width="212" height="30" rx="10" fill="#302B35"/>
+  <text x="500" y="638" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="17" fill="#FFD166">BUKA 07.00–17.00</text>
+  <rect x="394" y="662" width="96" height="54" rx="10" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <rect x="510" y="662" width="96" height="54" rx="10" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+  <rect x="664" y="586" width="140" height="156" rx="14" fill="#FF6B8A" stroke="#302B35" stroke-width="5"/>
+  <circle cx="734" cy="664" r="44" fill="#FFF6E9" stroke="#302B35" stroke-width="4"/>
+  <circle cx="734" cy="664" r="22" fill="#8E9BFF"/>
+  <rect x="832" y="586" width="140" height="156" rx="14" fill="#FFF6E9" stroke="#302B35" stroke-width="5"/>
+  <rect x="858" y="612" width="88" height="26" rx="8" fill="#75D5C8"/>
+  <rect x="858" y="652" width="88" height="26" rx="8" fill="#FFD166"/>
+  <rect x="858" y="692" width="88" height="26" rx="8" fill="#8E9BFF"/>
+  <!-- Row 4: Checkered Floor + Stools + Food Tray + Backpack -->
+  <rect x="0" y="767" width="1000" height="233" fill="#FFF6E9"/>
+  <rect x="0" y="767" width="125" height="116" fill="#FFD166" opacity="0.55"/>
+  <rect x="250" y="767" width="125" height="116" fill="#75D5C8" opacity="0.55"/>
+  <rect x="500" y="767" width="125" height="116" fill="#FF6B8A" opacity="0.45"/>
+  <rect x="750" y="767" width="125" height="116" fill="#8E9BFF" opacity="0.45"/>
+  <rect x="125" y="883" width="125" height="117" fill="#FF6B8A" opacity="0.45"/>
+  <rect x="375" y="883" width="125" height="117" fill="#FFD166" opacity="0.55"/>
+  <rect x="625" y="883" width="125" height="117" fill="#75D5C8" opacity="0.55"/>
+  <rect x="875" y="883" width="125" height="117" fill="#8E9BFF" opacity="0.45"/>
+  <!-- Stools -->
+  <rect x="72" y="805" width="16" height="125" rx="6" fill="#302B35"/>
+  <rect x="162" y="805" width="16" height="125" rx="6" fill="#302B35"/>
+  <rect x="52" y="778" width="146" height="32" rx="14" fill="#FF6B8A" stroke="#302B35" stroke-width="5"/>
+  <rect x="322" y="810" width="16" height="125" rx="6" fill="#302B35"/>
+  <rect x="412" y="810" width="16" height="125" rx="6" fill="#302B35"/>
+  <rect x="302" y="782" width="146" height="32" rx="14" fill="#75D5C8" stroke="#302B35" stroke-width="5"/>
+  <rect x="572" y="805" width="16" height="125" rx="6" fill="#302B35"/>
+  <rect x="662" y="805" width="16" height="125" rx="6" fill="#302B35"/>
+  <rect x="552" y="778" width="146" height="32" rx="14" fill="#FFD166" stroke="#302B35" stroke-width="5"/>
+  <!-- Foreground Backpack & Drink -->
+  <rect x="802" y="795" width="124" height="145" rx="34" fill="#8E9BFF" stroke="#302B35" stroke-width="6"/>
+  <rect x="826" y="852" width="76" height="62" rx="16" fill="#FFD166" stroke="#302B35" stroke-width="5"/>
+  <rect x="844" y="772" width="40" height="26" rx="12" fill="none" stroke="#302B35" stroke-width="6"/>
+  <!-- Mini cat & crumbs/napkin for bottom corner detail -->
+  <ellipse cx="220" cy="952" rx="44" ry="22" fill="#FFD166" stroke="#302B35" stroke-width="5"/>
+  <circle cx="248" cy="932" r="20" fill="#FFD166" stroke="#302B35" stroke-width="5"/>
+  <polygon points="232,916 240,896 250,916" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <polygon points="250,916 262,896 268,918" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <circle cx="255" cy="932" r="3.5" fill="#302B35"/>
+  <!-- Trash bin -->
+  <rect x="468" y="895" width="68" height="86" rx="10" fill="#75D5C8" stroke="#302B35" stroke-width="5"/>
+  <rect x="458" y="882" width="88" height="18" rx="6" fill="#302B35"/>
+</svg>

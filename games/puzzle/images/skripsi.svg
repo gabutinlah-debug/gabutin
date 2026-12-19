@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <!-- Meja Pejuang Skripsi: pinboard, sticky notes, laptop, coffee, snacks, books, fairy lights -->
+  <rect x="0" y="0" width="1000" height="580" fill="#FFE8EE"/>
+  <!-- Fairy lights -->
+  <path d="M0,78 Q250,152 500,66 Q750,148 1000,72" fill="none" stroke="#302B35" stroke-width="5"/>
+  <circle cx="96" cy="108" r="14" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <circle cx="212" cy="122" r="14" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+  <circle cx="332" cy="104" r="14" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <circle cx="448" cy="76" r="14" fill="#8E9BFF" stroke="#302B35" stroke-width="4"/>
+  <circle cx="576" cy="84" r="14" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <circle cx="708" cy="112" r="14" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <circle cx="834" cy="108" r="14" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+  <circle cx="942" cy="86" r="14" fill="#8E9BFF" stroke="#302B35" stroke-width="4"/>
+  <!-- Cork Pinboard (top left) -->
+  <rect x="34" y="138" width="460" height="330" rx="20" fill="#E39D46" stroke="#302B35" stroke-width="7"/>
+  <rect x="52" y="156" width="424" height="294" rx="12" fill="#F0B96C"/>
+  <!-- Sticky notes on pinboard -->
+  <rect x="74" y="178" width="124" height="114" rx="8" fill="#FFD166" stroke="#302B35" stroke-width="4" transform="rotate(-4 136 235)"/>
+  <text x="136" y="232" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="22" fill="#302B35" transform="rotate(-4 136 235)">BAB 4</text>
+  <text x="136" y="260" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="18" fill="#FF6B8A" transform="rotate(-4 136 235)">REVISI!</text>
+  <circle cx="136" cy="184" r="8" fill="#FF6B8A" stroke="#302B35" stroke-width="3"/>
+  <rect x="218" y="182" width="124" height="116" rx="8" fill="#75D5C8" stroke="#302B35" stroke-width="4" transform="rotate(3 280 240)"/>
+  <path d="M242,222 H318 M242,246 H308 M242,270 H290" stroke="#302B35" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="280" cy="188" r="8" fill="#8E9BFF" stroke="#302B35" stroke-width="3"/>
+  <rect x="358" y="176" width="102" height="108" rx="8" fill="#FF6B8A" stroke="#302B35" stroke-width="4" transform="rotate(-6 409 230)"/>
+  <text x="409" y="234" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="19" fill="#FFF6E9" transform="rotate(-6 409 230)">ACC</text>
+  <circle cx="409" cy="182" r="8" fill="#FFD166" stroke="#302B35" stroke-width="3"/>
+  <!-- Bottom row pinboard notes + polaroid -->
+  <rect x="86" y="314" width="150" height="114" rx="8" fill="#FFF6E9" stroke="#302B35" stroke-width="4" transform="rotate(2 161 371)"/>
+  <rect x="104" y="330" width="114" height="62" rx="4" fill="#8E9BFF"/>
+  <circle cx="140" cy="356" r="14" fill="#FFD166"/>
+  <path d="M104,392 L138,366 L168,386 L196,360 L218,392 Z" fill="#75D5C8"/>
+  <rect x="264" y="318" width="194" height="108" rx="8" fill="#8E9BFF" stroke="#302B35" stroke-width="4" transform="rotate(-2 361 372)"/>
+  <path d="M294,352 H428 M294,378 H402 M294,404 H374" stroke="#FFF6E9" stroke-width="7" stroke-linecap="round"/>
+  <!-- Wall Calendar (top right) -->
+  <rect x="536" y="144" width="210" height="230" rx="18" fill="#FFF6E9" stroke="#302B35" stroke-width="6"/>
+  <rect x="536" y="144" width="210" height="58" rx="14" fill="#FF6B8A" stroke="#302B35" stroke-width="6"/>
+  <text x="641" y="183" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="24" fill="#FFF6E9">DEADLINE</text>
+  <rect x="560" y="222" width="34" height="30" rx="5" fill="#75D5C8"/>
+  <rect x="606" y="222" width="34" height="30" rx="5" fill="#EEE5F5"/>
+  <rect x="652" y="222" width="34" height="30" rx="5" fill="#EEE5F5"/>
+  <rect x="698" y="222" width="26" height="30" rx="5" fill="#EEE5F5"/>
+  <rect x="560" y="264" width="34" height="30" rx="5" fill="#EEE5F5"/>
+  <rect x="606" y="264" width="34" height="30" rx="5" fill="#FFD166"/>
+  <rect x="652" y="264" width="34" height="30" rx="5" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <rect x="560" y="306" width="34" height="30" rx="5" fill="#8E9BFF"/>
+  <rect x="606" y="306" width="34" height="30" rx="5" fill="#EEE5F5"/>
+  <rect x="652" y="306" width="34" height="30" rx="5" fill="#75D5C8"/>
+  <!-- Night Window (far right) -->
+  <rect x="780" y="144" width="188" height="296" rx="18" fill="#302B35" stroke="#302B35" stroke-width="7"/>
+  <rect x="794" y="158" width="160" height="268" rx="10" fill="#463E7A"/>
+  <circle cx="904" cy="214" r="34" fill="#FFD166"/>
+  <circle cx="918" cy="204" r="28" fill="#463E7A"/>
+  <circle cx="832" cy="196" r="6" fill="#FFF6E9"/>
+  <circle cx="858" cy="242" r="5" fill="#FFF6E9"/>
+  <circle cx="932" cy="276" r="6" fill="#FFF6E9"/>
+  <rect x="802" y="346" width="44" height="80" fill="#302B35"/>
+  <rect x="854" y="320" width="48" height="106" fill="#302B35"/>
+  <rect x="908" y="358" width="42" height="68" fill="#302B35"/>
+  <rect x="816" y="362" width="10" height="12" fill="#FFD166"/>
+  <rect x="868" y="338" width="12" height="12" fill="#FF6B8A"/>
+  <rect x="920" y="376" width="12" height="12" fill="#75D5C8"/>
+  <line x1="780" y1="292" x2="968" y2="292" stroke="#302B35" stroke-width="7"/>
+  <!-- Wall Shelf middle right -->
+  <rect x="526" y="424" width="230" height="18" rx="6" fill="#302B35"/>
+  <rect x="546" y="392" width="60" height="32" rx="6" fill="#FFD166" stroke="#302B35" stroke-width="4"/>
+  <circle cx="654" cy="400" r="24" fill="#75D5C8" stroke="#302B35" stroke-width="4"/>
+  <path d="M640,388 Q654,370 672,390" fill="#FFF6E9"/>
+  <polygon points="694,394 742,394 734,424 702,424" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <!-- Desk Surface (bottom half, very rich!) -->
+  <rect x="0" y="492" width="1000" height="508" fill="#75D5C8" stroke="#302B35" stroke-width="7"/>
+  <!-- Desk mat -->
+  <rect x="120" y="542" width="760" height="398" rx="28" fill="#FFF6E9" stroke="#302B35" stroke-width="6"/>
+  <!-- Open Laptop Center -->
+  <rect x="292" y="454" width="416" height="278" rx="22" fill="#302B35"/>
+  <rect x="312" y="474" width="376" height="238" rx="12" fill="#8E9BFF"/>
+  <rect x="336" y="496" width="328" height="196" rx="8" fill="#FFF6E9"/>
+  <rect x="358" y="518" width="180" height="20" rx="6" fill="#FF6B8A"/>
+  <path d="M358,558 H640 M358,584 H622 M358,610 H642 M358,636 H564 M358,662 H600" stroke="#302B35" stroke-width="8" stroke-linecap="round" opacity="0.72"/>
+  <rect x="596" y="652" width="48" height="24" rx="6" fill="#75D5C8"/>
+  <!-- Laptop Base & Keyboard -->
+  <polygon points="246,732 754,732 800,858 200,858" fill="#FFD166" stroke="#302B35" stroke-width="6"/>
+  <rect x="278" y="750" width="444" height="62" rx="10" fill="#302B35"/>
+  <path d="M300,768 H700 M300,792 H700" stroke="#FFF6E9" stroke-width="10" stroke-dasharray="22 8"/>
+  <rect x="444" y="822" width="112" height="26" rx="6" fill="#8E9BFF" stroke="#302B35" stroke-width="4"/>
+  <!-- Tall Stack of Reference Books (left) -->
+  <rect x="18" y="704" width="186" height="52" rx="10" fill="#FF6B8A" stroke="#302B35" stroke-width="5"/>
+  <rect x="28" y="652" width="166" height="52" rx="10" fill="#8E9BFF" stroke="#302B35" stroke-width="5"/>
+  <rect x="14" y="600" width="182" height="52" rx="10" fill="#FFD166" stroke="#302B35" stroke-width="5"/>
+  <rect x="34" y="548" width="150" height="52" rx="10" fill="#FFF6E9" stroke="#302B35" stroke-width="5"/>
+  <rect x="52" y="498" width="118" height="50" rx="10" fill="#FF6B8A" stroke="#302B35" stroke-width="5"/>
+  <!-- Pencil Cup left front -->
+  <rect x="64" y="824" width="96" height="122" rx="14" fill="#8E9BFF" stroke="#302B35" stroke-width="5"/>
+  <rect x="78" y="770" width="16" height="54" rx="4" fill="#FFD166" stroke="#302B35" stroke-width="4" transform="rotate(-10 86 797)"/>
+  <rect x="108" y="758" width="16" height="66" rx="4" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <rect x="134" y="774" width="16" height="50" rx="4" fill="#75D5C8" stroke="#302B35" stroke-width="4" transform="rotate(10 142 799)"/>
+  <!-- Giant Coffee Mug (right) -->
+  <rect x="822" y="620" width="118" height="136" rx="22" fill="#FF6B8A" stroke="#302B35" stroke-width="6"/>
+  <path d="M940,652 Q986,652 986,688 Q986,724 940,724" fill="none" stroke="#302B35" stroke-width="10"/>
+  <ellipse cx="881" cy="622" rx="54" ry="18" fill="#5A3928" stroke="#302B35" stroke-width="5"/>
+  <text x="881" y="704" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="22" fill="#FFF6E9">KOPI</text>
+  <!-- Steam -->
+  <path d="M852,592 Q838,564 862,538 M886,586 Q872,558 896,530 M916,594 Q906,568 924,548" fill="none" stroke="#FFF6E9" stroke-width="7" stroke-linecap="round"/>
+  <!-- Snack Plate / Donuts right front -->
+  <circle cx="884" cy="878" r="80" fill="#FFD166" stroke="#302B35" stroke-width="6"/>
+  <circle cx="884" cy="878" r="56" fill="#FFF6E9" stroke="#302B35" stroke-width="4"/>
+  <circle cx="868" cy="868" r="24" fill="#FF6B8A" stroke="#302B35" stroke-width="4"/>
+  <circle cx="868" cy="868" r="8" fill="#FFF6E9"/>
+  <circle cx="908" cy="896" r="24" fill="#8E9BFF" stroke="#302B35" stroke-width="4"/>
+  <circle cx="908" cy="896" r="8" fill="#FFF6E9"/>
+  <!-- Bottom foreground notebook & headphones -->
+  <rect x="236" y="886" width="220" height="88" rx="14" fill="#FFD166" stroke="#302B35" stroke-width="5"/>
+  <path d="M266,912 H426 M266,938 H392" stroke="#302B35" stroke-width="6" stroke-linecap="round"/>
+  <!-- Mouse + Glasses -->
+  <rect x="520" y="888" width="90" height="84" rx="40" fill="#8E9BFF" stroke="#302B35" stroke-width="5"/>
+  <line x1="565" y1="888" x2="565" y2="928" stroke="#302B35" stroke-width="5"/>
+  <circle cx="678" cy="928" r="34" fill="none" stroke="#302B35" stroke-width="7"/>
+  <circle cx="758" cy="928" r="34" fill="none" stroke="#302B35" stroke-width="7"/>
+  <line x1="712" y1="928" x2="724" y2="928" stroke="#302B35" stroke-width="7"/>
+</svg>
