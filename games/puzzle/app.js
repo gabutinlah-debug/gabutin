@@ -424,11 +424,13 @@
     app.mp.timedOut = false;
     els.mpVersusBar.hidden = true;
     els.mpCoopBar.hidden = true;
-    els.timerWrap.classList.remove("is-urgent", "is-critical");
+    els.timerWrap.classList.remove("is-countdown", "is-urgent", "is-critical");
+    els.canvasWrap.classList.remove("is-time-critical");
     els.soloResultActions.hidden = false;
     els.mpResultActions.hidden = true;
     els.mpResultBoard.hidden = true;
     els.mpVerdictBanner.hidden = true;
+    els.btnEdges.hidden = false;
     if (!keepTab) setSetupTab("solo");
   }
 
@@ -686,18 +688,11 @@
     els.resultHeading.textContent = heading;
   }
 
-  function renderMpResultBoard(room) {
-    if (!app.mp.active || !room || !room.players) {
-      els.mpResultBoard.hidden = true;
-      els.mpVerdictBanner.hidden = true;
-      return;
-    }
+  function computeMpResultSummary(room) {
+    if (!app.mp.active || !room || !room.players) return null;
     var mode = room.meta && room.meta.mode === "coop" ? "coop" : "versus";
-    els.mpResultBoard.hidden = false;
-    els.soloResultActions.hidden = true;
-    els.mpResultActions.hidden = false;
-
     var isTimedOut = Boolean(app.lastResult && app.lastResult.timedOut);
+    var fallbackTotal = app.lastResult ? app.lastResult.pieceCount : 0;
 
     if (mode === "coop") {
       var p1 = room.players.p1;
@@ -705,57 +700,70 @@
       var teamNames = [p1 ? p1.name : "Host", p2 ? p2.name : "Teman"].join(" & ");
       var coopMoves = app.lastResult ? app.lastResult.moves : 0;
       if (isTimedOut) {
-        setMpVerdict(
-          "is-draw",
-          "⏱️ WAKTU HABIS",
-          "Waktu tim habis, coba lagi di ronde berikutnya!",
-          "Waktu Habis!"
-        );
-        els.resultTargetPill.textContent = "Waktu Habis!";
-        els.resultTargetPill.classList.remove("is-hit");
-        els.resultTargetPill.classList.add("is-miss");
         var coopJoined = app.lastResult && typeof app.lastResult.joinedCount === "number"
           ? app.lastResult.joinedCount
           : 0;
-        var coopTotal = app.lastResult ? app.lastResult.pieceCount : 0;
-        els.mpResultBoard.innerHTML =
-          '<div class="mp-summary-title">Ringkasan Pertandingan</div>' +
-          '<div class="mp-result-row">' +
-          '<div class="mp-result-row-top">' +
-          '<div class="mp-result-row-left"><span class="mp-result-row-name">Tim: ' + escapeHtml(teamNames) + "</span></div>" +
-          '<span class="mp-result-row-meta">' + coopJoined + "/" + coopTotal + " keping</span>" +
-          "</div>" +
-          '<div class="mp-result-row-stats"><span>' + coopJoined + "/" + coopTotal + " keping • " + coopMoves + " langkah</span><span>Waktu habis</span></div>" +
-          "</div>";
-      } else {
-        setMpVerdict(
-          "is-victory",
-          "🏆 VICTORY",
-          "Selamat, tim kalian kompak menyelesaikan puzzle!",
-          "Kompak Selesai!"
-        );
-        els.resultTargetPill.textContent = "Kompak Selesai!";
-        els.resultTargetPill.classList.add("is-hit");
-        els.resultTargetPill.classList.remove("is-miss");
-        var coopTotalDone = app.lastResult ? app.lastResult.pieceCount : 0;
-        els.mpResultBoard.innerHTML =
-          '<div class="mp-summary-title">Ringkasan Pertandingan</div>' +
-          '<div class="mp-result-row is-winner">' +
-          '<div class="mp-result-row-top">' +
-          '<div class="mp-result-row-left"><span class="mp-result-row-name">Tim: ' + escapeHtml(teamNames) + "</span></div>" +
-          '<span class="mp-result-row-meta">' + Game.formatTime(app.lastResult ? app.lastResult.elapsedMs : 0) + "</span>" +
-          "</div>" +
-          '<div class="mp-result-row-stats"><span>' + coopTotalDone + "/" + coopTotalDone + " keping • " + coopMoves + " langkah</span><span>Selesai</span></div>" +
-          "</div>";
+        return {
+          mode: "coop",
+          isTimedOut: true,
+          isTie: false,
+          effectiveWinner: "",
+          kind: "is-draw",
+          badge: "⏱️ WAKTU HABIS",
+          sub: "Waktu tim habis, coba lagi di ronde berikutnya!",
+          heading: "Waktu Habis!",
+          pillText: "Waktu Habis!",
+          pillHit: false,
+          rows: [{
+            name: "Tim: " + teamNames,
+            isMe: false,
+            isWin: false,
+            tag: "Habis",
+            color: "",
+            joined: coopJoined,
+            total: fallbackTotal,
+            moves: coopMoves,
+            finished: false,
+            elapsedMs: app.lastResult ? app.lastResult.elapsedMs : 0,
+            meta: coopJoined + "/" + fallbackTotal + " keping",
+            statusText: "Waktu habis"
+          }]
+        };
       }
-      return;
+      var coopElapsed = app.lastResult ? app.lastResult.elapsedMs : 0;
+      return {
+        mode: "coop",
+        isTimedOut: false,
+        isTie: false,
+        effectiveWinner: "team",
+        kind: "is-victory",
+        badge: "🏆 VICTORY",
+        sub: "Selamat, tim kalian kompak menyelesaikan puzzle!",
+        heading: "Kompak Selesai!",
+        pillText: "Kompak Selesai!",
+        pillHit: true,
+        rows: [{
+          name: "Tim: " + teamNames,
+          isMe: false,
+          isWin: true,
+          tag: "Menang",
+          color: "",
+          joined: fallbackTotal,
+          total: fallbackTotal,
+          moves: coopMoves,
+          finished: true,
+          elapsedMs: coopElapsed,
+          meta: Game.formatTime(coopElapsed),
+          statusText: "Selesai"
+        }]
+      };
     }
 
     var winnerRole = room.match && room.match.winnerRole;
-    var rows = ["p1", "p2"]
+    var rawRows = ["p1", "p2"]
       .map(function (rk) { return { role: rk, pl: room.players[rk] }; })
       .filter(function (item) { return Boolean(item.pl); });
-    rows.sort(function (a, b) {
+    rawRows.sort(function (a, b) {
       if (winnerRole) {
         if (a.role === winnerRole) return -1;
         if (b.role === winnerRole) return 1;
@@ -772,60 +780,54 @@
 
     var effectiveWinner = winnerRole || "";
     var isTie = false;
-    if (!effectiveWinner && isTimedOut && rows.length > 0) {
+    if (!effectiveWinner && isTimedOut && rawRows.length > 0) {
       if (
-        rows.length >= 2 &&
-        !rows[0].pl.finished &&
-        !rows[1].pl.finished &&
-        (rows[0].pl.joined || 0) === (rows[1].pl.joined || 0) &&
-        (rows[0].pl.moves || 0) === (rows[1].pl.moves || 0)
+        rawRows.length >= 2 &&
+        !rawRows[0].pl.finished &&
+        !rawRows[1].pl.finished &&
+        (rawRows[0].pl.joined || 0) === (rawRows[1].pl.joined || 0) &&
+        (rawRows[0].pl.moves || 0) === (rawRows[1].pl.moves || 0)
       ) {
         isTie = true;
       } else {
-        effectiveWinner = rows[0].role;
+        effectiveWinner = rawRows[0].role;
       }
     }
 
+    var kind = "is-draw";
+    var badge = "⏱️ SERI";
+    var sub = "Waktu habis dengan skor imbang!";
+    var heading = "Pertandingan Seri!";
+    var pillText = "Waktu Habis — Seri!";
+    var pillHit = false;
     if (isTie) {
-      setMpVerdict(
-        "is-draw",
-        "⏱️ SERI",
-        "Waktu habis dengan skor imbang!",
-        "Pertandingan Seri!"
-      );
-      els.resultTargetPill.textContent = "Waktu Habis — Seri!";
-      els.resultTargetPill.classList.remove("is-hit");
-      els.resultTargetPill.classList.add("is-miss");
+      kind = "is-draw";
+      badge = "⏱️ SERI";
+      sub = "Waktu habis dengan skor imbang!";
+      heading = "Pertandingan Seri!";
+      pillText = "Waktu Habis — Seri!";
+      pillHit = false;
     } else if (effectiveWinner === app.mp.role) {
-      setMpVerdict(
-        "is-victory",
-        "🏆 VICTORY",
-        "Selamat, kamu menang!",
-        "Selamat, Kamu Menang!"
-      );
-      els.resultTargetPill.textContent = "Kamu Menang!";
-      els.resultTargetPill.classList.add("is-hit");
-      els.resultTargetPill.classList.remove("is-miss");
+      kind = "is-victory";
+      badge = "🏆 VICTORY";
+      sub = "Selamat, kamu menang!";
+      heading = "Selamat, Kamu Menang!";
+      pillText = "Kamu Menang!";
+      pillHit = true;
     } else if (effectiveWinner) {
-      setMpVerdict(
-        "is-defeat",
-        "😔 DEFEAT",
-        isTimedOut
-          ? "Kamu kalah — keping lawan lebih banyak!"
-          : "Kamu kalah — lawan selesai lebih dulu!",
-        "Kamu Kalah!"
-      );
-      els.resultTargetPill.textContent = "Kamu Kalah";
-      els.resultTargetPill.classList.remove("is-hit");
-      els.resultTargetPill.classList.add("is-miss");
+      kind = "is-defeat";
+      badge = "😔 DEFEAT";
+      sub = isTimedOut
+        ? "Kamu kalah — keping lawan lebih banyak!"
+        : "Kamu kalah — lawan selesai lebih dulu!";
+      heading = "Kamu Kalah!";
+      pillText = "Kamu Kalah";
+      pillHit = false;
     }
 
-    var fallbackTotal = app.lastResult ? app.lastResult.pieceCount : 0;
-    var html = '<div class="mp-summary-title">Ringkasan Pertandingan</div>';
-    for (var i = 0; i < rows.length; i++) {
-      var item = rows[i];
+    var rows = rawRows.map(function (item) {
       var isWin = Boolean(effectiveWinner && item.role === effectiveWinner);
-      var tagText = isTie ? "Seri" : (isWin ? "Menang" : "Kalah");
+      var tag = isTie ? "Seri" : (isWin ? "Menang" : "Kalah");
       var plTotal = item.pl.total || fallbackTotal;
       var plJoined = item.pl.finished ? plTotal : (item.pl.joined || 0);
       var plMoves = item.pl.moves || 0;
@@ -833,19 +835,78 @@
         ? Game.formatTime(item.pl.elapsedMs)
         : (plJoined + "/" + plTotal + " keping");
       var statusText = item.pl.finished ? "Selesai" : "Belum selesai";
+      return {
+        name: item.pl.name,
+        isMe: item.role === app.mp.role,
+        isWin: isWin,
+        tag: tag,
+        color: item.pl.color || MP.PLAYER_COLORS[item.role],
+        joined: plJoined,
+        total: plTotal,
+        moves: plMoves,
+        finished: Boolean(item.pl.finished),
+        elapsedMs: item.pl.elapsedMs || 0,
+        meta: meta,
+        statusText: statusText
+      };
+    });
+
+    return {
+      mode: "versus",
+      isTimedOut: isTimedOut,
+      isTie: isTie,
+      effectiveWinner: effectiveWinner,
+      kind: kind,
+      badge: badge,
+      sub: sub,
+      heading: heading,
+      pillText: pillText,
+      pillHit: pillHit,
+      rows: rows
+    };
+  }
+
+  function renderMpResultBoard(room) {
+    var summary = computeMpResultSummary(room);
+    if (!summary) {
+      els.mpResultBoard.hidden = true;
+      els.mpVerdictBanner.hidden = true;
+      return;
+    }
+    els.mpResultBoard.hidden = false;
+    els.soloResultActions.hidden = true;
+    els.mpResultActions.hidden = false;
+
+    setMpVerdict(summary.kind, summary.badge, summary.sub, summary.heading);
+    els.resultTargetPill.textContent = summary.pillText;
+    els.resultTargetPill.classList.toggle("is-hit", summary.pillHit);
+    els.resultTargetPill.classList.toggle("is-miss", !summary.pillHit);
+
+    var html = '<div class="mp-summary-title">Ringkasan Pertandingan</div>';
+    for (var i = 0; i < summary.rows.length; i++) {
+      var row = summary.rows[i];
+      var dotHtml = row.color
+        ? '<span class="player-dot" style="background:' + escapeHtml(row.color) + '"></span>'
+        : "";
+      var tagHtml = summary.mode === "versus"
+        ? '<span class="mp-result-tag">' + escapeHtml(row.tag) + "</span>"
+        : "";
+      var displayName = (summary.mode === "versus" && row.isWin ? "🏆 " : "") +
+        escapeHtml(row.name) +
+        (row.isMe ? " (Kamu)" : "");
       html +=
-        '<div class="mp-result-row' + (isWin ? " is-winner" : "") + '">' +
+        '<div class="mp-result-row' + (row.isWin ? " is-winner" : "") + '">' +
         '<div class="mp-result-row-top">' +
         '<div class="mp-result-row-left">' +
-        '<span class="player-dot" style="background:' + escapeHtml(item.pl.color || MP.PLAYER_COLORS[item.role]) + '"></span>' +
-        '<span class="mp-result-row-name">' + (isWin ? "🏆 " : "") + escapeHtml(item.pl.name) + (item.role === app.mp.role ? " (Kamu)" : "") + "</span>" +
-        '<span class="mp-result-tag">' + tagText + "</span>" +
+        dotHtml +
+        '<span class="mp-result-row-name">' + displayName + "</span>" +
+        tagHtml +
         "</div>" +
-        '<span class="mp-result-row-meta">' + meta + "</span>" +
+        '<span class="mp-result-row-meta">' + escapeHtml(row.meta) + "</span>" +
         "</div>" +
         '<div class="mp-result-row-stats">' +
-        "<span>" + plJoined + "/" + plTotal + " keping • " + plMoves + " langkah</span>" +
-        "<span>" + statusText + "</span>" +
+        "<span>" + row.joined + "/" + row.total + " keping • " + row.moves + " langkah</span>" +
+        "<span>" + escapeHtml(row.statusText) + "</span>" +
         "</div>" +
         "</div>";
     }
@@ -1496,6 +1557,10 @@
   }
 
   function syncToolbarButtons() {
+    if (app.mp.active) {
+      app.edgesOnly = false;
+    }
+    els.btnEdges.hidden = Boolean(app.mp.active);
     els.btnEdges.classList.toggle("is-active", app.edgesOnly);
     els.btnEdges.setAttribute("aria-pressed", app.edgesOnly ? "true" : "false");
     els.btnRefToggle.classList.toggle("is-active", app.refVisible);
@@ -1513,17 +1578,19 @@
       var elapsed = app.state.started ? app.state.elapsedMs : 0;
       var remainingMs = Math.max(0, limitMs - elapsed);
       var displayMs = Math.ceil(remainingMs / 1000) * 1000;
-      var mpTimeText = Game.formatTime(displayMs);
+      var mpTimeText = "⏱ " + Game.formatTime(displayMs);
       els.hudTarget.textContent = app.state.difficulty.mpLimitLabel;
       if (mpTimeText !== app.lastTimerText || app.state.completed) {
         els.hudTimer.textContent = mpTimeText;
         app.lastTimerText = mpTimeText;
       }
-      var isUrgent = app.state.started && !app.state.completed && remainingMs > 10000 && remainingMs <= 30000;
-      var isCritical = app.state.started && !app.state.completed && remainingMs <= 10000;
+      var isUrgent = app.state.started && !app.state.completed && remainingMs > 15000 && remainingMs <= 30000;
+      var isCritical = app.state.started && !app.state.completed && remainingMs <= 15000;
       els.timerWrap.classList.remove("is-over");
+      els.timerWrap.classList.add("is-countdown");
       els.timerWrap.classList.toggle("is-urgent", isUrgent);
       els.timerWrap.classList.toggle("is-critical", isCritical);
+      els.canvasWrap.classList.toggle("is-time-critical", isCritical);
       return;
     }
 
@@ -1536,7 +1603,8 @@
 
     var isOver = app.state.elapsedMs > app.state.difficulty.targetSeconds * 1000;
     els.timerWrap.classList.toggle("is-over", isOver);
-    els.timerWrap.classList.remove("is-urgent", "is-critical");
+    els.timerWrap.classList.remove("is-countdown", "is-urgent", "is-critical");
+    els.canvasWrap.classList.remove("is-time-critical");
   }
 
   function startSessionWithSource(sourceCanvas, previewSrc, imageName, isCustom, imageId, opts) {
@@ -2279,6 +2347,240 @@
         }
       }
 
+      var mpSummary = app.mp.active && app.mp.room ? computeMpResultSummary(app.mp.room) : null;
+      if (mpSummary) {
+        // Multiplayer Victory / Defeat + Post-Match Summary Story Card
+        var mpCardX = 64;
+        var mpCardY = 76;
+        var mpCardW = W - 128;
+        var mpCardH = H - 210;
+        g.fillStyle = "#FFD166";
+        drawRoundedRect(g, mpCardX, mpCardY + 18, mpCardW, mpCardH, 48);
+        g.fill();
+        g.fillStyle = "#FFFFFF";
+        drawRoundedRect(g, mpCardX, mpCardY, mpCardW, mpCardH, 48);
+        g.fill();
+        g.lineWidth = 8;
+        g.strokeStyle = "#302B35";
+        g.stroke();
+
+        // Brand pill
+        g.fillStyle = "#FFD166";
+        drawRoundedRect(g, W / 2 - 110, mpCardY + 38, 220, 58, 29);
+        g.fill();
+        g.lineWidth = 5;
+        g.strokeStyle = "#302B35";
+        g.stroke();
+        g.fillStyle = "#302B35";
+        g.font = '700 32px "Fredoka", sans-serif';
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText("gabutin", W / 2, mpCardY + 68);
+
+        // Victory / Defeat / Draw Banner
+        var bannerX = mpCardX + 56;
+        var bannerY = mpCardY + 118;
+        var bannerW = mpCardW - 112;
+        var bannerH = 148;
+        var bannerFill = mpSummary.kind === "is-victory"
+          ? "#75D5C8"
+          : (mpSummary.kind === "is-defeat" ? "#FFD3DC" : "#FFD166");
+        g.fillStyle = "#302B35";
+        drawRoundedRect(g, bannerX, bannerY + 8, bannerW, bannerH, 30);
+        g.fill();
+        g.fillStyle = bannerFill;
+        drawRoundedRect(g, bannerX, bannerY, bannerW, bannerH, 30);
+        g.fill();
+        g.lineWidth = 6;
+        g.strokeStyle = "#302B35";
+        g.stroke();
+
+        g.fillStyle = "#302B35";
+        var hSize = fitFont(g, mpSummary.heading, "700", "Fredoka", 52, bannerW - 48);
+        g.font = "700 " + hSize + 'px "Fredoka", sans-serif';
+        g.fillText(mpSummary.heading, W / 2, bannerY + 56);
+
+        var sSize = fitFont(g, mpSummary.sub, "700", "Nunito", 28, bannerW - 48);
+        g.font = "700 " + sSize + 'px "Nunito", sans-serif';
+        g.fillText(mpSummary.sub, W / 2, bannerY + 108);
+
+        // Artwork fitted cleanly inside 520x520 slot
+        var mpSlotSize = 520;
+        var mpSlotX = (W - mpSlotSize) / 2;
+        var mpSlotY = mpCardY + 292;
+        var mpSrcW = app.sourceCanvas.width || 1;
+        var mpSrcH = app.sourceCanvas.height || 1;
+        var mpArtScale = Math.min(mpSlotSize / mpSrcW, mpSlotSize / mpSrcH);
+        var mpDrawW = Math.round(mpSrcW * mpArtScale);
+        var mpDrawH = Math.round(mpSrcH * mpArtScale);
+        var mpImgX = Math.round(mpSlotX + (mpSlotSize - mpDrawW) / 2);
+        var mpImgY = Math.round(mpSlotY + (mpSlotSize - mpDrawH) / 2);
+        g.save();
+        drawRoundedRect(g, mpImgX, mpImgY, mpDrawW, mpDrawH, 30);
+        g.clip();
+        g.drawImage(app.sourceCanvas, mpImgX, mpImgY, mpDrawW, mpDrawH);
+        g.restore();
+        g.lineWidth = 8;
+        g.strokeStyle = "#302B35";
+        drawRoundedRect(g, mpImgX, mpImgY, mpDrawW, mpDrawH, 30);
+        g.stroke();
+
+        // Mode & Difficulty pill
+        var modePillText = (mpSummary.mode === "coop" ? "Mode Barengan" : "Mode Versus") +
+          " • " + r.difficulty.name + " (" + r.pieceCount + " keping) • Batas " + r.difficulty.mpLimitLabel;
+        var mpPillSize = fitFont(g, modePillText, "700", "Fredoka", 28, bannerW - 36);
+        g.font = "700 " + mpPillSize + 'px "Fredoka", sans-serif';
+        var mpPillW = Math.min(bannerW, g.measureText(modePillText).width + 64);
+        var mpPillY = mpCardY + 838;
+        g.fillStyle = "#FFF6E9";
+        drawRoundedRect(g, W / 2 - mpPillW / 2, mpPillY, mpPillW, 58, 29);
+        g.fill();
+        g.lineWidth = 4;
+        g.strokeStyle = "#302B35";
+        g.stroke();
+        g.fillStyle = "#302B35";
+        g.fillText(modePillText, W / 2, mpPillY + 30);
+
+        // Post-Match Summary header & rows
+        var sumX = mpCardX + 56;
+        var sumW = mpCardW - 112;
+        var sumTitleY = mpCardY + 926;
+        g.textAlign = "left";
+        g.globalAlpha = 0.72;
+        g.font = '700 24px "Fredoka", sans-serif';
+        g.fillStyle = "#302B35";
+        g.fillText("RINGKASAN PERTANDINGAN", sumX + 6, sumTitleY + 12);
+        g.globalAlpha = 1;
+
+        var rowStartY = sumTitleY + 38;
+        var rowH = 144;
+        var rowGap = 20;
+        for (var mr = 0; mr < mpSummary.rows.length; mr++) {
+          var mRow = mpSummary.rows[mr];
+          var ry = rowStartY + mr * (rowH + rowGap);
+
+          if (mRow.isWin) {
+            g.fillStyle = "#302B35";
+            drawRoundedRect(g, sumX, ry + 6, sumW, rowH, 26);
+            g.fill();
+          }
+          g.fillStyle = mRow.isWin ? "#75D5C8" : "#FFF6E9";
+          drawRoundedRect(g, sumX, ry, sumW, rowH, 26);
+          g.fill();
+          g.lineWidth = 5;
+          g.strokeStyle = "#302B35";
+          g.stroke();
+
+          // Top row: dot + name + status tag | right meta
+          var cursorX = sumX + 26;
+          if (mRow.color) {
+            g.beginPath();
+            g.arc(cursorX + 12, ry + 48, 12, 0, Math.PI * 2);
+            g.fillStyle = mRow.color;
+            g.fill();
+            g.lineWidth = 3;
+            g.strokeStyle = "#302B35";
+            g.stroke();
+            cursorX += 38;
+          }
+
+          g.textAlign = "right";
+          g.fillStyle = "#302B35";
+          var metaSize = fitFont(g, mRow.meta, "700", "Fredoka", 32, 220);
+          g.font = "700 " + metaSize + 'px "Fredoka", sans-serif';
+          var metaW = g.measureText(mRow.meta).width;
+          g.fillText(mRow.meta, sumX + sumW - 26, ry + 48);
+
+          var tagPad = 24;
+          var hasTag = mpSummary.mode === "versus" && mRow.tag;
+          var tagW = 0;
+          if (hasTag) {
+            g.font = '700 22px "Fredoka", sans-serif';
+            tagW = g.measureText(mRow.tag).width + tagPad;
+          }
+
+          var rowLabel = mRow.name + (mRow.isMe ? " (Kamu)" : "");
+          var maxNameW = Math.max(120, (sumX + sumW - 26 - metaW - 24) - cursorX - (hasTag ? tagW + 14 : 0));
+          var nSize = fitFont(g, rowLabel, "700", "Fredoka", 34, maxNameW);
+          g.font = "700 " + nSize + 'px "Fredoka", sans-serif';
+          g.textAlign = "left";
+          g.fillText(rowLabel, cursorX, ry + 48);
+          var drawnNameW = Math.min(maxNameW, g.measureText(rowLabel).width);
+
+          if (hasTag) {
+            var tx = cursorX + drawnNameW + 14;
+            var ty = ry + 30;
+            g.fillStyle = "#FFFFFF";
+            drawRoundedRect(g, tx, ty, tagW, 36, 18);
+            g.fill();
+            g.lineWidth = 3;
+            g.strokeStyle = "#302B35";
+            g.stroke();
+            g.fillStyle = "#302B35";
+            g.textAlign = "center";
+            g.font = '700 22px "Fredoka", sans-serif';
+            g.fillText(mRow.tag, tx + tagW / 2, ty + 19);
+          }
+
+          // Bottom row: keping + langkah | status
+          g.globalAlpha = 0.78;
+          g.fillStyle = "#302B35";
+          g.textAlign = "left";
+          g.font = '700 26px "Nunito", sans-serif';
+          g.fillText(mRow.joined + "/" + mRow.total + " keping • " + mRow.moves + " langkah", sumX + 26, ry + 102);
+          g.textAlign = "right";
+          g.fillText(mRow.statusText, sumX + sumW - 26, ry + 102);
+          g.globalAlpha = 1;
+        }
+
+        // 3-column Match Stat Boxes
+        var mpStats = [
+          { label: "Tingkat", val: r.difficulty.name },
+          { label: "Waktu", val: r.timedOut ? "Habis" : Game.formatTime(r.elapsedMs) },
+          { label: "Langkah", val: r.moves + " langkah" }
+        ];
+        var mGridY = mpCardY + 1320;
+        var mBoxGap = 20;
+        var mBoxW = (sumW - mBoxGap * 2) / 3;
+        var mBoxH = 120;
+        g.textAlign = "center";
+        for (var ms = 0; ms < mpStats.length; ms++) {
+          var mbx = sumX + ms * (mBoxW + mBoxGap);
+          g.fillStyle = "#FFF6E9";
+          drawRoundedRect(g, mbx, mGridY, mBoxW, mBoxH, 24);
+          g.fill();
+          g.lineWidth = 5;
+          g.strokeStyle = "#302B35";
+          g.stroke();
+
+          g.fillStyle = "#302B35";
+          g.globalAlpha = 0.72;
+          g.font = '700 22px "Nunito", sans-serif';
+          g.fillText(mpStats[ms].label.toUpperCase(), mbx + mBoxW / 2, mGridY + 38);
+          g.globalAlpha = 1;
+
+          var mvSize = fitFont(g, mpStats[ms].val, "700", "Fredoka", 34, mBoxW - 28);
+          g.font = "700 " + mvSize + 'px "Fredoka", sans-serif';
+          g.fillText(mpStats[ms].val, mbx + mBoxW / 2, mGridY + 80);
+        }
+
+        // Footer site label outside card
+        g.fillStyle = "#302B35";
+        g.font = '700 32px "Fredoka", sans-serif';
+        g.fillText("gabutin  •  " + SITE_URL, W / 2, H - 64);
+
+        return new Promise(function (resolve, reject) {
+          c.toBlob(function (blob) {
+            disposeCanvas(c);
+            if (!blob) {
+              reject(new Error("Gagal membuat gambar PNG."));
+              return;
+            }
+            resolve(blob);
+          }, "image/png");
+        });
+      }
+
       // Main card container
       var cardX = 64;
       var cardY = 86;
@@ -2453,11 +2755,18 @@
     createStoryCardBlob()
       .then(function (blob) {
         var file = new File([blob], "gabutin-puzzle-story.png", { type: "image/png" });
+        var shareText = "Aku baru nyelesain Gabutin Puzzle!";
+        var shareSummary = app.mp.active && app.mp.room ? computeMpResultSummary(app.mp.room) : null;
+        if (shareSummary) {
+          shareText = shareSummary.heading + " — " + shareSummary.sub +
+            " (" + (shareSummary.mode === "coop" ? "Barengan" : "Versus") +
+            ", " + app.lastResult.difficulty.name + ")";
+        }
         if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
           return navigator.share({
             files: [file],
             title: "Gabutin Puzzle",
-            text: "Aku baru nyelesain Gabutin Puzzle!"
+            text: shareText
           }).then(function () {
             setShareFeedback("", true);
           }).catch(function (err) {
@@ -2519,7 +2828,7 @@
   });
 
   els.btnEdges.addEventListener("click", function () {
-    if (!app.state || app.state.completed || app.celebrating) return;
+    if (app.mp.active || !app.state || app.state.completed || app.celebrating) return;
     resetDrag();
     app.edgesOnly = !app.edgesOnly;
     syncToolbarButtons();

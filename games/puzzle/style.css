@@ -480,15 +480,21 @@ p {
   background: #ffd3dc;
 }
 
+.hud-timer.is-countdown .hud-sep,
+.hud-timer.is-countdown #hud-target {
+  display: none;
+}
+
 .hud-timer.is-urgent {
-  background: #ffb770;
+  background: #ff9f43;
   animation: hudPulse 1s ease-in-out infinite;
 }
 
 .hud-timer.is-critical {
-  background: var(--pink);
+  background: #e53935;
   color: #ffffff;
-  animation: hudPulse 0.55s ease-in-out infinite;
+  border-color: #7f1d1d;
+  animation: hudCriticalPulse 0.55s ease-in-out infinite;
 }
 
 @keyframes hudPulse {
@@ -500,9 +506,21 @@ p {
   }
 }
 
+@keyframes hudCriticalPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(229, 57, 53, 0.35), 0 2px 0 #7f1d1d;
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 6px rgba(229, 57, 53, 0.35), 0 2px 0 #7f1d1d;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hud-timer.is-urgent,
-  .hud-timer.is-critical {
+  .hud-timer.is-critical,
+  .canvas-wrap.is-time-critical::after {
     animation: none;
   }
 }
@@ -601,6 +619,25 @@ p {
   background-color: var(--mat);
   background-image: radial-gradient(rgba(48, 43, 53, 0.045) 1px, transparent 1px);
   background-size: 16px 16px;
+}
+
+.canvas-wrap.is-time-critical::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  box-shadow: inset 0 0 28px rgba(229, 57, 53, 0.42), inset 0 0 0 4px rgba(229, 57, 53, 0.65);
+  animation: boardDangerPulse 0.8s ease-in-out infinite;
+}
+
+@keyframes boardDangerPulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 #puzzle-canvas {
