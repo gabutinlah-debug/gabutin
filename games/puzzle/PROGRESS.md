@@ -17,6 +17,13 @@
   - Server lokal `python -m http.server`: semua 16 aset HTTP 200.
   - Headless Chrome CDP: setup & play 360×640 dan 1280×800 bebas overflow, font lokal termuat, Rapikan menjaga timer/langkah/progres, rotasi memetakan kepingan dengan rapi, uji sambungan 5×5 menghasilkan `0` piksel celah dari 250.000 piksel, `toBlob` PNG 1080×1920 berhasil, dan fallback `localStorage` terblokir berjalan mulus.
 
+## Pembaruan v2 (gaya Jigsaw Explorer)
+- [x] Target tingkat diubah: **Mudah** `3×3` (3 menit), **Sedang** `4×4` (5 menit), **Susah** `5×5` (10 menit).
+- [x] Format timer diubah menjadi `MM:SS` (tanpa milidetik/seperseratus detik).
+- [x] Layar setup diringkas (hapus subtitle, hint, deskripsi panjang, catatan panjang, dan pill "Belum ada rekor").
+- [x] Layar main diubah ke tata letak meja ala Jigsaw Explorer: toolbar atas tipis (`←`, `MM:SS`, target, `0/N`, tombol **Tepi**, **Acuan**, **Rapikan**), tanpa footer bawah, alas meja hangat `#EDE6DC`, papan di tengah dengan kepingan tersebar di kiri & kanan pada desktop/landscape (dan di bawah pada portrait), plus gambar acuan mengambang yang bisa dibuka-tutup/diperbesar.
+- [x] Diverifikasi ulang dengan Node check, `node --check`, dan headless Chrome CDP di `360×640` & `1280×800` (uji `Tepi`, `Rapikan`, rotasi, dan `0` celah pada sambungan 5×5).
+
 ## Keputusan Penting
 - Hanya bekerja di `gabutin/games/puzzle/`; `fotobox/` hanya dibaca.
 - `const SITE_URL = "gabutin.pages.dev";` berada di bagian atas `app.js`.

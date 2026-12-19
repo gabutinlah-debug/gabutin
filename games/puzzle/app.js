@@ -27,17 +27,18 @@
     screenResult: document.getElementById("screen-result"),
     imageGrid: document.getElementById("image-grid"),
     levelGrid: document.getElementById("level-grid"),
-    levelRecordNote: document.getElementById("level-record-note"),
     inputPhoto: document.getElementById("input-photo"),
     btnUploadPhoto: document.getElementById("btn-upload-photo"),
     photoFeedback: document.getElementById("photo-feedback"),
     btnStart: document.getElementById("btn-start"),
     btnPlayBack: document.getElementById("btn-play-back"),
+    btnEdges: document.getElementById("btn-edges"),
+    btnRefToggle: document.getElementById("btn-ref-toggle"),
     btnRefPreview: document.getElementById("btn-ref-preview"),
     refThumbImg: document.getElementById("ref-thumb-img"),
+    timerWrap: document.getElementById("timer-wrap"),
     hudTimer: document.getElementById("hud-timer"),
     hudTarget: document.getElementById("hud-target"),
-    hudMoves: document.getElementById("hud-moves"),
     hudProgress: document.getElementById("hud-progress"),
     btnTidy: document.getElementById("btn-tidy"),
     canvasWrap: document.getElementById("canvas-wrap"),
@@ -63,7 +64,6 @@
   };
 
   var ctx = els.canvas.getContext("2d");
-  var timerChip = els.hudTimer.closest(".stat-chip");
 
   var app = {
     selectedImageId: BUILTIN_IMAGES[0].id,
@@ -82,7 +82,9 @@
     rafId: 0,
     resizeTimer: 0,
     timerStartMs: 0,
-    lastTimerDomMs: 0,
+    lastTimerText: "",
+    edgesOnly: false,
+    refVisible: true,
     completeStartMs: 0,
     celebrating: false,
     resultTimeout: 0,
@@ -227,6 +229,7 @@
 
   function setPhotoFeedback(text, isOk) {
     els.photoFeedback.textContent = text || "";
+    els.photoFeedback.hidden = !text;
     els.photoFeedback.classList.toggle("is-ok", Boolean(isOk));
   }
 
@@ -263,33 +266,22 @@
   }
 
   function renderLevelCards() {
-    var isCustom = app.selectedImageId === "custom";
-    els.levelRecordNote.textContent = isCustom
-      ? "Foto sendiri tidak menyimpan rekor."
-      : "Target santai, game tetap jalan kalau lewat.";
-
     var html = "";
     for (var i = 0; i < Game.DIFFICULTIES.length; i++) {
       var d = Game.DIFFICULTIES[i];
       var selected = app.selectedDifficultyId === d.id;
       var best = getBestRecord(app.selectedImageId, d.id);
-      var bestText = isCustom
-        ? "Tanpa rekor"
-        : best
-          ? "Rekor: " + Game.formatTime(best.ms)
-          : "Belum ada rekor";
+      var bestHtml = best
+        ? '<span class="level-best">Rekor ' + Game.formatTime(best.ms) + "</span>"
+        : "";
 
       html +=
         '<button type="button" class="level-card' + (selected ? " is-selected" : "") + '"' +
         ' role="radio" aria-checked="' + (selected ? "true" : "false") + '"' +
         ' data-diff-id="' + d.id + '">' +
-        '<span class="level-top">' +
         '<span class="level-name">' + d.name + "</span>" +
-        '<span class="level-pieces">' + d.gridSize + "×" + d.gridSize + " • " + d.pieceCount + " keping</span>" +
-        "</span>" +
-        '<span class="level-target">Target: ' + d.targetLabel + "</span>" +
-        '<span class="level-desc">' + d.desc + "</span>" +
-        '<span class="level-best">' + bestText + "</span>" +
+        '<span class="level-sub">' + d.gridSize + "×" + d.gridSize + " • " + d.targetLabel + "</span>" +
+        bestHtml +
         "</button>";
     }
 
@@ -438,33 +430,39 @@
 
   function computeLayout(width, height, gridSize) {
     var pad = 10;
-    var gap = 10;
+    var gap = 12;
     var isLandscape = width >= height * 1.15;
-    var boardSize, bx, by, tray;
+    var boardSize, bx, by, trayZones;
 
     if (isLandscape) {
-      boardSize = Math.floor(Math.min(height - pad * 2, width * 0.56, 540));
-      boardSize = Math.max(140, boardSize);
-      bx = pad;
-      by = Math.floor((height - boardSize) / 2);
-      tray = {
-        x: bx + boardSize + gap,
-        y: pad,
-        w: Math.max(100, width - (bx + boardSize + gap + pad)),
-        h: Math.max(100, height - pad * 2)
-      };
-    } else {
-      var minTrayH = Math.max(140, Math.floor(height * 0.36));
-      boardSize = Math.floor(Math.min(width - pad * 2, height - minTrayH - gap - pad * 2, height * 0.53, 520));
-      boardSize = Math.max(140, boardSize);
+      // Jigsaw Explorer style: board centered on the mat, loose pieces flank left & right.
+      boardSize = Math.floor(Math.min(height - 32, width * 0.48, 560));
+      boardSize = Math.max(160, boardSize);
       bx = Math.floor((width - boardSize) / 2);
-      by = pad;
-      tray = {
-        x: pad,
-        y: by + boardSize + gap,
-        w: Math.max(100, width - pad * 2),
-        h: Math.max(100, height - (by + boardSize + gap + pad))
-      };
+      by = Math.floor((height - boardSize) / 2);
+      var leftW = Math.max(96, bx - gap - pad);
+      var rightX = bx + boardSize + gap;
+      var rightW = Math.max(96, width - rightX - pad);
+      trayZones = [
+        { x: pad, y: 118, w: leftW, h: Math.max(100, height - 128) },
+        { x: rightX, y: pad, w: rightW, h: Math.max(100, height - pad * 2) }
+      ];
+    } else {
+      // Portrait HP: leave clean top-left slot for floating reference box, board below, open mat at bottom.
+      var topReserve = 90;
+      var minTrayH = Math.max(150, Math.floor(height * 0.34));
+      boardSize = Math.floor(Math.min(width - pad * 2, height - topReserve - minTrayH - gap - pad, height * 0.48, 480));
+      boardSize = Math.max(150, boardSize);
+      bx = Math.floor((width - boardSize) / 2);
+      by = topReserve;
+      trayZones = [
+        {
+          x: pad,
+          y: by + boardSize + gap,
+          w: Math.max(100, width - pad * 2),
+          h: Math.max(100, height - (by + boardSize + gap + pad))
+        }
+      ];
     }
 
     return {
@@ -473,7 +471,8 @@
       isLandscape: isLandscape,
       cellSize: boardSize / gridSize,
       board: { x: bx, y: by, size: boardSize },
-      tray: tray
+      tray: trayZones[0],
+      trayZones: trayZones
     };
   }
 
@@ -520,20 +519,42 @@
 
   /* ---------------- Game Lifecycle ---------------- */
 
-  function updatePlayHud(nowMs) {
+  function isPieceVisible(p) {
+    if (p.locked) return true;
+    if (!app.edgesOnly || !app.state) return true;
+    return Game.isEdgePiece(p, app.state.gridSize);
+  }
+
+  function hasUnlockedEdgePieces() {
+    if (!app.state) return false;
+    for (var i = 0; i < app.state.pieces.length; i++) {
+      var p = app.state.pieces[i];
+      if (!p.locked && Game.isEdgePiece(p, app.state.gridSize)) return true;
+    }
+    return false;
+  }
+
+  function syncToolbarButtons() {
+    els.btnEdges.classList.toggle("is-active", app.edgesOnly);
+    els.btnEdges.setAttribute("aria-pressed", app.edgesOnly ? "true" : "false");
+    els.btnRefToggle.classList.toggle("is-active", app.refVisible);
+    els.btnRefToggle.setAttribute("aria-pressed", app.refVisible ? "true" : "false");
+    els.btnRefPreview.hidden = !app.refVisible;
+  }
+
+  function updatePlayHud() {
     if (!app.state) return;
     els.hudTarget.textContent = Game.formatTarget(app.state.difficulty.targetSeconds);
-    els.hudMoves.textContent = String(app.state.moves);
-    els.hudProgress.textContent =
-      app.state.lockedCount + " / " + app.state.totalPieces + " terpasang";
+    els.hudProgress.textContent = app.state.lockedCount + "/" + app.state.totalPieces;
 
-    if (nowMs === undefined || nowMs - app.lastTimerDomMs >= 90 || app.state.completed) {
-      els.hudTimer.textContent = Game.formatTime(app.state.elapsedMs);
-      app.lastTimerDomMs = nowMs || 0;
+    var timeText = Game.formatTime(app.state.elapsedMs);
+    if (timeText !== app.lastTimerText || app.state.completed) {
+      els.hudTimer.textContent = timeText;
+      app.lastTimerText = timeText;
     }
 
     var isOver = app.state.elapsedMs > app.state.difficulty.targetSeconds * 1000;
-    timerChip.classList.toggle("is-over", isOver);
+    els.timerWrap.classList.toggle("is-over", isOver);
   }
 
   function startSessionWithSource(sourceCanvas, previewSrc, imageName, isCustom, imageId) {
@@ -553,7 +574,9 @@
     app.celebrating = false;
     app.completeStartMs = 0;
     app.timerStartMs = 0;
-    app.lastTimerDomMs = 0;
+    app.lastTimerText = "";
+    app.edgesOnly = false;
+    app.refVisible = true;
     app.lastResult = null;
     els.shareFeedback.textContent = "";
 
@@ -565,12 +588,13 @@
     app.edgeMap = Shapes.createEdgeMap(diff.gridSize);
 
     showScreen("play");
+    syncToolbarButtons();
 
     var size = resizeCanvasToContainer();
     app.layout = computeLayout(size.width, size.height, diff.gridSize);
     rebuildPieceBitmaps();
     Game.scatterTrayPieces(app.state, app.layout);
-    updatePlayHud(0);
+    updatePlayHud();
     markDirty();
   }
 
@@ -643,45 +667,26 @@
     var w = app.layout.width;
     var h = app.layout.height;
     var board = app.layout.board;
-    var tray = app.layout.tray;
     var grid = app.state.gridSize;
     var cell = app.layout.cellSize;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Tray area (clean subtle zone)
-    ctx.save();
-    drawRoundedRect(ctx, tray.x, tray.y, tray.w, tray.h, 16);
-    ctx.fillStyle = "rgba(255, 246, 233, 0.78)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(48, 43, 53, 0.25)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([7, 7]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    // Faint label in tray when unlocked pieces remain
-    if (app.state.lockedCount < app.state.totalPieces) {
-      ctx.save();
-      ctx.font = '600 12px "Fredoka", sans-serif';
-      ctx.fillStyle = "rgba(48, 43, 53, 0.35)";
-      ctx.textAlign = "right";
-      ctx.fillText("Tray", tray.x + tray.w - 10, tray.y + 18);
-      ctx.restore();
-    }
-
-    // Board container & faint slot grid
+    // Clean tabletop mat board slot (Jigsaw Explorer style)
     ctx.save();
     drawRoundedRect(ctx, board.x - 4, board.y - 4, board.size + 8, board.size + 8, 12);
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+    ctx.shadowColor = "rgba(48, 43, 53, 0.12)";
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 4;
     ctx.fill();
-    ctx.strokeStyle = "rgba(48, 43, 53, 0.65)";
-    ctx.lineWidth = 2.5;
+    ctx.shadowColor = "transparent";
+    ctx.strokeStyle = "rgba(48, 43, 53, 0.42)";
+    ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.strokeStyle = "rgba(48, 43, 53, 0.14)";
+    ctx.strokeStyle = "rgba(48, 43, 53, 0.11)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (var i = 1; i < grid; i++) {
@@ -733,6 +738,7 @@
 
     for (var k = 0; k < sorted.length; k++) {
       var p = sorted[k];
+      if (!isPieceVisible(p)) continue;
       var bmp = app.pieceBitmaps[p.id];
       if (!bmp) continue;
 
@@ -823,7 +829,7 @@
 
     if (app.state && app.state.started && !app.state.completed && !els.screenPlay.hidden) {
       app.state.elapsedMs = nowMs - app.timerStartMs;
-      updatePlayHud(nowMs);
+      updatePlayHud();
       keepLooping = true;
     }
 
@@ -862,7 +868,8 @@
     if (!app.state) return null;
     var unlocked = [];
     for (var i = 0; i < app.state.pieces.length; i++) {
-      if (!app.state.pieces[i].locked) unlocked.push(app.state.pieces[i]);
+      var candidate = app.state.pieces[i];
+      if (!candidate.locked && isPieceVisible(candidate)) unlocked.push(candidate);
     }
     unlocked.sort(function (a, b) {
       return b.z - a.z;
@@ -949,7 +956,7 @@
       if (!app.state.started) {
         app.state.started = true;
         app.timerStartMs = performance.now();
-        app.lastTimerDomMs = 0;
+        app.lastTimerText = "";
       }
     }
 
@@ -970,8 +977,12 @@
     if (!cancelled && didMove && app.state && !app.state.completed) {
       var now = performance.now();
       app.state.moves++;
-      Game.trySnapPiece(app.state, piece, app.layout, now);
-      updatePlayHud(now);
+      var snapped = Game.trySnapPiece(app.state, piece, app.layout, now);
+      if (snapped && app.edgesOnly && !hasUnlockedEdgePieces()) {
+        app.edgesOnly = false;
+        syncToolbarButtons();
+      }
+      updatePlayHud();
 
       if (app.state.completed) {
         triggerCompletion(now);
@@ -987,7 +998,7 @@
     if (app.state.started) {
       app.state.elapsedMs = Math.max(0, nowMs - app.timerStartMs);
     }
-    updatePlayHud(nowMs);
+    updatePlayHud();
     app.celebrating = true;
     app.completeStartMs = nowMs;
     markDirty();
@@ -1339,10 +1350,23 @@
     showScreen("setup");
   });
 
+  els.btnEdges.addEventListener("click", function () {
+    if (!app.state || app.state.completed || app.celebrating) return;
+    resetDrag();
+    app.edgesOnly = !app.edgesOnly;
+    syncToolbarButtons();
+    markDirty();
+  });
+
+  els.btnRefToggle.addEventListener("click", function () {
+    app.refVisible = !app.refVisible;
+    syncToolbarButtons();
+  });
+
   els.btnTidy.addEventListener("click", function () {
     if (!app.state || !app.layout || app.state.completed || app.celebrating) return;
     resetDrag();
-    Game.scatterTrayPieces(app.state, app.layout);
+    Game.scatterTrayPieces(app.state, app.layout, undefined, { edgesOnly: app.edgesOnly });
     markDirty();
   });
 

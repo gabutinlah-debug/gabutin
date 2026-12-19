@@ -4,35 +4,41 @@
   var DIFFICULTIES = [
     {
       id: "easy",
-      name: "Gampang",
+      name: "Mudah",
       gridSize: 3,
       pieceCount: 9,
       targetSeconds: 180,
-      targetLabel: "3 menit",
-      desc: "Pemanasan santai biar tangan lemas."
+      targetLabel: "3 menit"
     },
     {
       id: "medium",
       name: "Sedang",
       gridSize: 4,
       pieceCount: 16,
-      targetSeconds: 420,
-      targetLabel: "7 menit",
-      desc: "Pas buat nunggu dosen masuk kelas."
+      targetSeconds: 300,
+      targetLabel: "5 menit"
     },
     {
       id: "hard",
       name: "Susah",
       gridSize: 5,
       pieceCount: 25,
-      targetSeconds: 720,
-      targetLabel: "12 menit",
-      desc: "Tantangan serius, perhatikan detailnya!"
+      targetSeconds: 600,
+      targetLabel: "10 menit"
     }
   ];
 
   var SNAP_RATIO = 0.3;
   var MIN_VISIBLE_RATIO = 0.4;
+
+  function isEdgePiece(piece, gridSize) {
+    return (
+      piece.row === 0 ||
+      piece.row === gridSize - 1 ||
+      piece.col === 0 ||
+      piece.col === gridSize - 1
+    );
+  }
 
   function getDifficulty(id) {
     for (var i = 0; i < DIFFICULTIES.length; i++) {
@@ -124,31 +130,27 @@
     piece.ny = layout.height > 0 ? piece.y / layout.height : 0.5;
   }
 
-  // Ensures unlocked pieces are randomly distributed inside tray with generous spacing
-  // so every piece keeps roughly >= 40% area visible and grabbable.
-  function scatterTrayPieces(state, layout, seed) {
-    var rng = createRng(seed);
-    var unlocked = [];
-    var i;
-    for (i = 0; i < state.pieces.length; i++) {
-      if (!state.pieces[i].locked) unlocked.push(state.pieces[i]);
+  function getTrayZones(layout) {
+    if (layout.trayZones && layout.trayZones.length) {
+      return layout.trayZones;
     }
-    if (!unlocked.length) return;
+    return layout.tray ? [layout.tray] : [];
+  }
 
-    shuffleArray(unlocked, rng);
-
-    var tray = layout.tray;
-    var cell = layout.cellSize;
-    var padX = Math.min(tray.w * 0.42, cell * 0.66);
-    var padY = Math.min(tray.h * 0.42, cell * 0.66);
-    var minX = tray.x + padX;
-    var maxX = tray.x + tray.w - padX;
-    var minY = tray.y + padY;
-    var maxY = tray.y + tray.h - padY;
+  // Ensures unlocked pieces are distributed across one or more perimeter tray zones
+  // (left + right on landscape flanking centered board, or bottom zone on portrait).
+  function scatterZonePieces(pieces, zone, cell, rng, state, layout) {
+    if (!pieces.length) return;
+    var padX = Math.min(zone.w * 0.42, cell * 0.66);
+    var padY = Math.min(zone.h * 0.42, cell * 0.66);
+    var minX = zone.x + padX;
+    var maxX = zone.x + zone.w - padX;
+    var minY = zone.y + padY;
+    var maxY = zone.y + zone.h - padY;
     var usableW = Math.max(1, maxX - minX);
     var usableH = Math.max(1, maxY - minY);
 
-    var count = unlocked.length;
+    var count = pieces.length;
     var aspect = usableW / usableH;
     var cols = Math.max(1, Math.round(Math.sqrt(count * aspect)));
     var rows = Math.max(1, Math.ceil(count / cols));
@@ -159,25 +161,21 @@
     var placed = [];
     var minDist = cell * (1 - MIN_VISIBLE_RATIO) * 0.92;
 
-    for (i = 0; i < count; i++) {
-      var piece = unlocked[i];
+    for (var i = 0; i < count; i++) {
+      var piece = pieces[i];
       var col = i % cols;
       var row = Math.floor(i / cols);
       var baseX = cols === 1 ? (minX + maxX) / 2 : minX + (col + 0.5) * slotW;
       var baseY = rows === 1 ? (minY + maxY) / 2 : minY + (row + 0.5) * slotH;
-      var jitterX = (rng() - 0.5) * slotW * 0.48;
-      var jitterY = (rng() - 0.5) * slotH * 0.48;
-      var bestX = clamp(baseX + jitterX, minX, maxX);
-      var bestY = clamp(baseY + jitterY, minY, maxY);
+      var bestX = clamp(baseX + (rng() - 0.5) * slotW * 0.45, minX, maxX);
+      var bestY = clamp(baseY + (rng() - 0.5) * slotH * 0.45, minY, maxY);
 
       for (var attempt = 0; attempt < 8; attempt++) {
-        var cx = clamp(baseX + (rng() - 0.5) * slotW * 0.58, minX, maxX);
-        var cy = clamp(baseY + (rng() - 0.5) * slotH * 0.58, minY, maxY);
+        var cx = clamp(baseX + (rng() - 0.5) * slotW * 0.55, minX, maxX);
+        var cy = clamp(baseY + (rng() - 0.5) * slotH * 0.55, minY, maxY);
         var ok = true;
         for (var j = 0; j < placed.length; j++) {
-          var dx = cx - placed[j].x;
-          var dy = cy - placed[j].y;
-          if (Math.hypot(dx, dy) < minDist) {
+          if (Math.hypot(cx - placed[j].x, cy - placed[j].y) < minDist) {
             ok = false;
             break;
           }
@@ -198,9 +196,39 @@
     }
   }
 
+  function scatterTrayPieces(state, layout, seed, options) {
+    var rng = createRng(seed);
+    var edgesOnly = options && options.edgesOnly;
+    var unlocked = [];
+    var i;
+    for (i = 0; i < state.pieces.length; i++) {
+      var p = state.pieces[i];
+      if (p.locked) continue;
+      if (edgesOnly && !isEdgePiece(p, state.gridSize)) continue;
+      unlocked.push(p);
+    }
+    if (!unlocked.length) return;
+
+    shuffleArray(unlocked, rng);
+
+    var zones = getTrayZones(layout);
+    if (!zones.length) return;
+
+    var buckets = zones.map(function () { return []; });
+    for (i = 0; i < unlocked.length; i++) {
+      buckets[i % zones.length].push(unlocked[i]);
+    }
+    for (i = 0; i < zones.length; i++) {
+      scatterZonePieces(buckets[i], zones[i], layout.cellSize, rng, state, layout);
+    }
+  }
+
   function recomputePositionsOnResize(state, layout, prevLayout) {
     var half = layout.cellSize * 0.45;
     var orientationChanged = prevLayout && prevLayout.isLandscape !== layout.isLandscape;
+    var newZones = getTrayZones(layout);
+    var prevZones = prevLayout ? getTrayZones(prevLayout) : [];
+    var looseIdx = 0;
 
     for (var i = 0; i < state.pieces.length; i++) {
       var p = state.pieces[i];
@@ -210,20 +238,27 @@
         p.y = target.y;
       } else if (orientationChanged) {
         var pb = prevLayout.board;
-        var pt = prevLayout.tray;
         var onPrevBoard = p.x >= pb.x && p.x <= pb.x + pb.size && p.y >= pb.y && p.y <= pb.y + pb.size;
         if (onPrevBoard) {
           var bnx = pb.size > 0 ? (p.x - pb.x) / pb.size : 0.5;
           var bny = pb.size > 0 ? (p.y - pb.y) / pb.size : 0.5;
           p.x = clamp(layout.board.x + bnx * layout.board.size, layout.board.x + half * 0.5, layout.board.x + layout.board.size - half * 0.5);
           p.y = clamp(layout.board.y + bny * layout.board.size, layout.board.y + half * 0.5, layout.board.y + layout.board.size - half * 0.5);
-        } else {
-          var tnx = pt.w > 0 ? (p.x - pt.x) / pt.w : 0.5;
-          var tny = pt.h > 0 ? (p.y - pt.y) / pt.h : 0.5;
-          var padX = Math.min(layout.tray.w * 0.42, layout.cellSize * 0.65);
-          var padY = Math.min(layout.tray.h * 0.42, layout.cellSize * 0.65);
-          p.x = clamp(layout.tray.x + tnx * layout.tray.w, layout.tray.x + padX, layout.tray.x + layout.tray.w - padX);
-          p.y = clamp(layout.tray.y + tny * layout.tray.h, layout.tray.y + padY, layout.tray.y + layout.tray.h - padY);
+        } else if (newZones.length) {
+          var srcZone = prevZones[0] || { x: 0, y: 0, w: prevLayout.width, h: prevLayout.height };
+          if (prevZones.length > 1 && p.x >= prevZones[1].x) {
+            srcZone = prevZones[1];
+          }
+          var dstZone = newZones.length === 1
+            ? newZones[0]
+            : newZones[looseIdx % newZones.length];
+          looseIdx++;
+          var tnx = srcZone.w > 0 ? (p.x - srcZone.x) / srcZone.w : 0.5;
+          var tny = srcZone.h > 0 ? (p.y - srcZone.y) / srcZone.h : 0.5;
+          var padX = Math.min(dstZone.w * 0.42, layout.cellSize * 0.65);
+          var padY = Math.min(dstZone.h * 0.42, layout.cellSize * 0.65);
+          p.x = clamp(dstZone.x + tnx * dstZone.w, dstZone.x + padX, dstZone.x + dstZone.w - padX);
+          p.y = clamp(dstZone.y + tny * dstZone.h, dstZone.y + padY, dstZone.y + dstZone.h - padY);
         }
       } else {
         p.x = clamp(p.nx * layout.width, half, layout.width - half);
@@ -279,11 +314,9 @@
     var totalSeconds = Math.floor(safe / 1000);
     var minutes = Math.floor(totalSeconds / 60);
     var seconds = totalSeconds % 60;
-    var hundredths = Math.floor((safe % 1000) / 10);
     return (
       String(minutes).padStart(2, "0") + ":" +
-      String(seconds).padStart(2, "0") + "." +
-      String(hundredths).padStart(2, "0")
+      String(seconds).padStart(2, "0")
     );
   }
 
@@ -297,6 +330,7 @@
     DIFFICULTIES: DIFFICULTIES,
     SNAP_RATIO: SNAP_RATIO,
     MIN_VISIBLE_RATIO: MIN_VISIBLE_RATIO,
+    isEdgePiece: isEdgePiece,
     getDifficulty: getDifficulty,
     createGameState: createGameState,
     getPieceBoardCenter: getPieceBoardCenter,
