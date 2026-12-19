@@ -28,8 +28,14 @@
     }
   ];
 
-  var SNAP_RATIO = 0.3;
+  var SNAP_RATIO = 0.32;
   var MIN_VISIBLE_RATIO = 0.4;
+  var DIRS = [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1]
+  ];
 
   function isEdgePiece(piece, gridSize) {
     return (
@@ -88,15 +94,14 @@
           id: idx,
           row: r,
           col: c,
+          groupId: idx,
           x: 0,
           y: 0,
-          // Normalized position within the whole canvas so resize/rotate preserves progress.
           nx: 0.5,
           ny: 0.5,
-          locked: false,
           z: idx,
           snapAnim: null,
-          placedAt: 0
+          snapFlashAt: 0
         });
         idx++;
       }
@@ -108,7 +113,6 @@
       totalPieces: diff.pieceCount,
       seed: actualSeed,
       pieces: pieces,
-      lockedCount: 0,
       moves: 0,
       started: false,
       completed: false,
@@ -117,11 +121,74 @@
     };
   }
 
-  function getPieceBoardCenter(board, gridSize, row, col) {
-    var cellSize = board.size / gridSize;
+  function getPieceAt(state, row, col) {
+    if (row < 0 || col < 0 || row >= state.gridSize || col >= state.gridSize) return null;
+    return state.pieces[row * state.gridSize + col];
+  }
+
+  function getGroupPieces(state, groupId) {
+    var out = [];
+    for (var i = 0; i < state.pieces.length; i++) {
+      if (state.pieces[i].groupId === groupId) out.push(state.pieces[i]);
+    }
+    return out;
+  }
+
+  function getGroupSizes(state) {
+    var sizes = {};
+    for (var i = 0; i < state.pieces.length; i++) {
+      var gid = state.pieces[i].groupId;
+      sizes[gid] = (sizes[gid] || 0) + 1;
+    }
+    return sizes;
+  }
+
+  function getGroupCount(state) {
+    return Object.keys(getGroupSizes(state)).length;
+  }
+
+  function getJoinedPieceCount(state) {
+    var sizes = getGroupSizes(state);
+    var joined = 0;
+    for (var gid in sizes) {
+      if (sizes[gid] >= 2) joined += sizes[gid];
+    }
+    return joined;
+  }
+
+  function isPieceInJoinedGroup(state, piece) {
+    var count = 0;
+    for (var i = 0; i < state.pieces.length; i++) {
+      if (state.pieces[i].groupId === piece.groupId) {
+        count++;
+        if (count >= 2) return true;
+      }
+    }
+    return false;
+  }
+
+  function getGroupBounds(pieces, cellSize) {
+    var half = cellSize * 0.5;
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+    for (var i = 0; i < pieces.length; i++) {
+      var p = pieces[i];
+      if (p.x - half < minX) minX = p.x - half;
+      if (p.x + half > maxX) maxX = p.x + half;
+      if (p.y - half < minY) minY = p.y - half;
+      if (p.y + half > maxY) maxY = p.y + half;
+    }
     return {
-      x: board.x + (col + 0.5) * cellSize,
-      y: board.y + (row + 0.5) * cellSize
+      minX: minX,
+      maxX: maxX,
+      minY: minY,
+      maxY: maxY,
+      w: maxX - minX,
+      h: maxY - minY,
+      cx: (minX + maxX) / 2,
+      cy: (minY + maxY) / 2
     };
   }
 
@@ -130,49 +197,226 @@
     piece.ny = layout.height > 0 ? piece.y / layout.height : 0.5;
   }
 
-  function getTrayZones(layout) {
-    if (layout.trayZones && layout.trayZones.length) {
-      return layout.trayZones;
+  function clampGroupInsideLayout(state, groupId, layout) {
+    var pieces = getGroupPieces(state, groupId);
+    if (!pieces.length) return;
+    var pad = 8;
+    var bounds = getGroupBounds(pieces, layout.cellSize);
+    var dx = 0;
+    var dy = 0;
+
+    if (bounds.w <= layout.width - pad * 2) {
+      if (bounds.minX < pad) dx = pad - bounds.minX;
+      else if (bounds.maxX > layout.width - pad) dx = (layout.width - pad) - bounds.maxX;
+    } else {
+      dx = layout.width / 2 - bounds.cx;
     }
-    return layout.tray ? [layout.tray] : [];
+
+    if (bounds.h <= layout.height - pad * 2) {
+      if (bounds.minY < pad) dy = pad - bounds.minY;
+      else if (bounds.maxY > layout.height - pad) dy = (layout.height - pad) - bounds.maxY;
+    } else {
+      dy = layout.height / 2 - bounds.cy;
+    }
+
+    if (dx !== 0 || dy !== 0) {
+      for (var i = 0; i < pieces.length; i++) {
+        pieces[i].x += dx;
+        pieces[i].y += dy;
+        syncPieceNormalized(pieces[i], layout);
+      }
+    }
   }
 
-  // Ensures unlocked pieces are distributed across one or more perimeter tray zones
-  // (left + right on landscape flanking centered board, or bottom zone on portrait).
-  function scatterZonePieces(pieces, zone, cell, rng, state, layout) {
+  function moveGroupBy(state, groupId, dx, dy, layout) {
+    var pieces = getGroupPieces(state, groupId);
     if (!pieces.length) return;
-    var padX = Math.min(zone.w * 0.42, cell * 0.66);
-    var padY = Math.min(zone.h * 0.42, cell * 0.66);
-    var minX = zone.x + padX;
-    var maxX = zone.x + zone.w - padX;
-    var minY = zone.y + padY;
-    var maxY = zone.y + zone.h - padY;
+    for (var i = 0; i < pieces.length; i++) {
+      pieces[i].x += dx;
+      pieces[i].y += dy;
+      pieces[i].snapAnim = null;
+    }
+    clampGroupInsideLayout(state, groupId, layout);
+    for (var j = 0; j < pieces.length; j++) {
+      syncPieceNormalized(pieces[j], layout);
+    }
+  }
+
+  function bringGroupToFront(state, groupId) {
+    var z = state.nextZ++;
+    for (var i = 0; i < state.pieces.length; i++) {
+      if (state.pieces[i].groupId === groupId) {
+        state.pieces[i].z = z;
+      }
+    }
+  }
+
+  // Piece-to-piece & group-to-group snap with chain-merge support.
+  function trySnapGroup(state, groupId, layout, nowMs) {
+    var cell = layout.cellSize;
+    var threshold = cell * SNAP_RATIO;
+    var currentGid = groupId;
+    var mergedAny = false;
+    var safety = state.totalPieces;
+
+    while (safety-- > 0) {
+      var groupPieces = getGroupPieces(state, currentGid);
+      var match = null;
+      var bestDist = threshold + 0.001;
+
+      for (var i = 0; i < groupPieces.length; i++) {
+        var p = groupPieces[i];
+        for (var d = 0; d < DIRS.length; d++) {
+          var dr = DIRS[d][0];
+          var dc = DIRS[d][1];
+          var neighbor = getPieceAt(state, p.row + dr, p.col + dc);
+          if (!neighbor || neighbor.groupId === currentGid) continue;
+
+          var targetX = neighbor.x - dc * cell;
+          var targetY = neighbor.y - dr * cell;
+          var dist = Math.hypot(p.x - targetX, p.y - targetY);
+          if (dist <= threshold && dist < bestDist) {
+            bestDist = dist;
+            match = {
+              shiftX: targetX - p.x,
+              shiftY: targetY - p.y,
+              targetGid: neighbor.groupId
+            };
+          }
+        }
+      }
+
+      if (!match) break;
+
+      mergedAny = true;
+      var targetGid = match.targetGid;
+      var flashTime = nowMs || 0;
+
+      for (var k = 0; k < groupPieces.length; k++) {
+        var mp = groupPieces[k];
+        mp.x += match.shiftX;
+        mp.y += match.shiftY;
+        mp.groupId = targetGid;
+        mp.snapAnim = {
+          ox: -match.shiftX,
+          oy: -match.shiftY,
+          startMs: flashTime,
+          durationMs: 140
+        };
+        mp.snapFlashAt = flashTime;
+      }
+
+      var targetPieces = getGroupPieces(state, targetGid);
+      for (var t = 0; t < targetPieces.length; t++) {
+        targetPieces[t].snapFlashAt = flashTime;
+      }
+
+      // Keep merged group below unjoined singletons when it gets large so nothing gets buried.
+      var targetSize = targetPieces.length;
+      if (targetSize >= 2) {
+        var zBase = state.nextZ++;
+        for (var z = 0; z < targetPieces.length; z++) {
+          targetPieces[z].z = zBase;
+        }
+      }
+
+      currentGid = targetGid;
+      clampGroupInsideLayout(state, currentGid, layout);
+    }
+
+    if (mergedAny) {
+      var finalPieces = getGroupPieces(state, currentGid);
+      for (var f = 0; f < finalPieces.length; f++) {
+        syncPieceNormalized(finalPieces[f], layout);
+      }
+      if (getGroupCount(state) === 1) {
+        state.completed = true;
+      }
+    }
+
+    return {
+      merged: mergedAny,
+      targetGroupId: currentGid
+    };
+  }
+
+  function isInsideRect(x, y, rect) {
+    if (!rect) return false;
+    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  }
+
+  // Scatters ONLY singleton pieces (group size === 1) across the open tabletop mat,
+  // avoiding the floating reference corner so no piece starts hidden behind it.
+  function scatterTrayPieces(state, layout, seed, options) {
+    var rng = createRng(seed);
+    var edgesOnly = options && options.edgesOnly;
+    var sizes = getGroupSizes(state);
+    var singletons = [];
+    var i;
+
+    for (i = 0; i < state.pieces.length; i++) {
+      var p = state.pieces[i];
+      if (sizes[p.groupId] > 1) continue;
+      if (edgesOnly && !isEdgePiece(p, state.gridSize)) continue;
+      singletons.push(p);
+    }
+    if (!singletons.length) return;
+
+    shuffleArray(singletons, rng);
+
+    var mat = layout.mat || { x: 10, y: 10, w: layout.width - 20, h: layout.height - 20 };
+    var cell = layout.cellSize;
+    var padX = Math.min(mat.w * 0.4, cell * 0.72);
+    var padY = Math.min(mat.h * 0.4, cell * 0.72);
+    var minX = mat.x + padX;
+    var maxX = mat.x + mat.w - padX;
+    var minY = mat.y + padY;
+    var maxY = mat.y + mat.h - padY;
     var usableW = Math.max(1, maxX - minX);
     var usableH = Math.max(1, maxY - minY);
+    var exclude = layout.refExclude || null;
 
-    var count = pieces.length;
+    var count = singletons.length;
     var aspect = usableW / usableH;
     var cols = Math.max(1, Math.round(Math.sqrt(count * aspect)));
     var rows = Math.max(1, Math.ceil(count / cols));
-    while (cols * rows < count) cols++;
+    var slots = [];
 
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var sx = cols === 1 ? (minX + maxX) / 2 : minX + ((c + 0.5) / cols) * usableW;
+        var sy = rows === 1 ? (minY + maxY) / 2 : minY + ((r + 0.5) / rows) * usableH;
+        if (!isInsideRect(sx, sy, exclude)) {
+          slots.push({ x: sx, y: sy });
+        }
+      }
+    }
+
+    // If excluding the reference corner left fewer slots than pieces, add extra slots around bottom/right.
+    while (slots.length < count) {
+      var rx = minX + rng() * usableW;
+      var ry = minY + rng() * usableH;
+      if (!isInsideRect(rx, ry, exclude)) {
+        slots.push({ x: rx, y: ry });
+      }
+    }
+
+    shuffleArray(slots, rng);
     var slotW = usableW / cols;
     var slotH = usableH / rows;
+    var minDist = cell * (1 - MIN_VISIBLE_RATIO) * 0.9;
     var placed = [];
-    var minDist = cell * (1 - MIN_VISIBLE_RATIO) * 0.92;
 
-    for (var i = 0; i < count; i++) {
-      var piece = pieces[i];
-      var col = i % cols;
-      var row = Math.floor(i / cols);
-      var baseX = cols === 1 ? (minX + maxX) / 2 : minX + (col + 0.5) * slotW;
-      var baseY = rows === 1 ? (minY + maxY) / 2 : minY + (row + 0.5) * slotH;
-      var bestX = clamp(baseX + (rng() - 0.5) * slotW * 0.45, minX, maxX);
-      var bestY = clamp(baseY + (rng() - 0.5) * slotH * 0.45, minY, maxY);
+    for (i = 0; i < count; i++) {
+      var piece = singletons[i];
+      var base = slots[i];
+      var bestX = clamp(base.x, minX, maxX);
+      var bestY = clamp(base.y, minY, maxY);
 
       for (var attempt = 0; attempt < 8; attempt++) {
-        var cx = clamp(baseX + (rng() - 0.5) * slotW * 0.55, minX, maxX);
-        var cy = clamp(baseY + (rng() - 0.5) * slotH * 0.55, minY, maxY);
+        var cx = clamp(base.x + (rng() - 0.5) * slotW * 0.42, minX, maxX);
+        var cy = clamp(base.y + (rng() - 0.5) * slotH * 0.42, minY, maxY);
+        if (isInsideRect(cx, cy, exclude)) continue;
         var ok = true;
         for (var j = 0; j < placed.length; j++) {
           if (Math.hypot(cx - placed[j].x, cy - placed[j].y) < minDist) {
@@ -196,113 +440,49 @@
     }
   }
 
-  function scatterTrayPieces(state, layout, seed, options) {
-    var rng = createRng(seed);
-    var edgesOnly = options && options.edgesOnly;
-    var unlocked = [];
-    var i;
+  // Preserves exact piece-to-piece alignment within every assembled group on resize/rotation.
+  function recomputePositionsOnResize(state, layout) {
+    var groups = {};
+    var i, p;
     for (i = 0; i < state.pieces.length; i++) {
-      var p = state.pieces[i];
-      if (p.locked) continue;
-      if (edgesOnly && !isEdgePiece(p, state.gridSize)) continue;
-      unlocked.push(p);
+      p = state.pieces[i];
+      if (!groups[p.groupId]) groups[p.groupId] = [];
+      groups[p.groupId].push(p);
     }
-    if (!unlocked.length) return;
 
-    shuffleArray(unlocked, rng);
-
-    var zones = getTrayZones(layout);
-    if (!zones.length) return;
-
-    var buckets = zones.map(function () { return []; });
-    for (i = 0; i < unlocked.length; i++) {
-      buckets[i % zones.length].push(unlocked[i]);
-    }
-    for (i = 0; i < zones.length; i++) {
-      scatterZonePieces(buckets[i], zones[i], layout.cellSize, rng, state, layout);
-    }
-  }
-
-  function recomputePositionsOnResize(state, layout, prevLayout) {
-    var half = layout.cellSize * 0.45;
-    var orientationChanged = prevLayout && prevLayout.isLandscape !== layout.isLandscape;
-    var newZones = getTrayZones(layout);
-    var prevZones = prevLayout ? getTrayZones(prevLayout) : [];
-    var looseIdx = 0;
-
-    for (var i = 0; i < state.pieces.length; i++) {
-      var p = state.pieces[i];
-      if (p.locked) {
-        var target = getPieceBoardCenter(layout.board, state.gridSize, p.row, p.col);
-        p.x = target.x;
-        p.y = target.y;
-      } else if (orientationChanged) {
-        var pb = prevLayout.board;
-        var onPrevBoard = p.x >= pb.x && p.x <= pb.x + pb.size && p.y >= pb.y && p.y <= pb.y + pb.size;
-        if (onPrevBoard) {
-          var bnx = pb.size > 0 ? (p.x - pb.x) / pb.size : 0.5;
-          var bny = pb.size > 0 ? (p.y - pb.y) / pb.size : 0.5;
-          p.x = clamp(layout.board.x + bnx * layout.board.size, layout.board.x + half * 0.5, layout.board.x + layout.board.size - half * 0.5);
-          p.y = clamp(layout.board.y + bny * layout.board.size, layout.board.y + half * 0.5, layout.board.y + layout.board.size - half * 0.5);
-        } else if (newZones.length) {
-          var srcZone = prevZones[0] || { x: 0, y: 0, w: prevLayout.width, h: prevLayout.height };
-          if (prevZones.length > 1 && p.x >= prevZones[1].x) {
-            srcZone = prevZones[1];
-          }
-          var dstZone = newZones.length === 1
-            ? newZones[0]
-            : newZones[looseIdx % newZones.length];
-          looseIdx++;
-          var tnx = srcZone.w > 0 ? (p.x - srcZone.x) / srcZone.w : 0.5;
-          var tny = srcZone.h > 0 ? (p.y - srcZone.y) / srcZone.h : 0.5;
-          var padX = Math.min(dstZone.w * 0.42, layout.cellSize * 0.65);
-          var padY = Math.min(dstZone.h * 0.42, layout.cellSize * 0.65);
-          p.x = clamp(dstZone.x + tnx * dstZone.w, dstZone.x + padX, dstZone.x + dstZone.w - padX);
-          p.y = clamp(dstZone.y + tny * dstZone.h, dstZone.y + padY, dstZone.y + dstZone.h - padY);
-        }
-      } else {
-        p.x = clamp(p.nx * layout.width, half, layout.width - half);
-        p.y = clamp(p.ny * layout.height, half, layout.height - half);
+    var cell = layout.cellSize;
+    for (var gid in groups) {
+      var members = groups[gid];
+      // Use normalized center of the group to reposition smoothly inside the new viewport.
+      var avgNx = 0;
+      var avgNy = 0;
+      var avgRow = 0;
+      var avgCol = 0;
+      for (i = 0; i < members.length; i++) {
+        avgNx += members[i].nx;
+        avgNy += members[i].ny;
+        avgRow += members[i].row;
+        avgCol += members[i].col;
       }
-      syncPieceNormalized(p, layout);
-    }
-  }
+      avgNx /= members.length;
+      avgNy /= members.length;
+      avgRow /= members.length;
+      avgCol /= members.length;
 
-  function bringToFront(state, piece) {
-    piece.z = state.nextZ++;
-  }
+      var centerX = avgNx * layout.width;
+      var centerY = avgNy * layout.height;
 
-  function trySnapPiece(state, piece, layout, nowMs) {
-    if (piece.locked) return false;
-    var target = getPieceBoardCenter(layout.board, state.gridSize, piece.row, piece.col);
-    var dist = Math.hypot(piece.x - target.x, piece.y - target.y);
-    var threshold = layout.cellSize * SNAP_RATIO;
-
-    if (dist <= threshold) {
-      piece.snapAnim = {
-        fromX: piece.x,
-        fromY: piece.y,
-        toX: target.x,
-        toY: target.y,
-        startMs: nowMs || 0,
-        durationMs: 140
-      };
-      piece.x = target.x;
-      piece.y = target.y;
-      piece.locked = true;
-      piece.placedAt = nowMs || 0;
-      // Put locked pieces on the bottom layer so they never cover movable pieces.
-      piece.z = -1000 + piece.id;
-      syncPieceNormalized(piece, layout);
-      state.lockedCount++;
-      if (state.lockedCount >= state.totalPieces) {
-        state.completed = true;
+      for (i = 0; i < members.length; i++) {
+        p = members[i];
+        p.x = centerX + (p.col - avgCol) * cell;
+        p.y = centerY + (p.row - avgRow) * cell;
+        p.snapAnim = null;
       }
-      return true;
+      clampGroupInsideLayout(state, Number(gid), layout);
+      for (i = 0; i < members.length; i++) {
+        syncPieceNormalized(members[i], layout);
+      }
     }
-
-    syncPieceNormalized(piece, layout);
-    return false;
   }
 
   function isTargetMet(elapsedMs, difficulty) {
@@ -333,12 +513,19 @@
     isEdgePiece: isEdgePiece,
     getDifficulty: getDifficulty,
     createGameState: createGameState,
-    getPieceBoardCenter: getPieceBoardCenter,
+    getPieceAt: getPieceAt,
+    getGroupPieces: getGroupPieces,
+    getGroupSizes: getGroupSizes,
+    getGroupCount: getGroupCount,
+    getJoinedPieceCount: getJoinedPieceCount,
+    isPieceInJoinedGroup: isPieceInJoinedGroup,
+    getGroupBounds: getGroupBounds,
     syncPieceNormalized: syncPieceNormalized,
+    moveGroupBy: moveGroupBy,
+    bringGroupToFront: bringGroupToFront,
+    trySnapGroup: trySnapGroup,
     scatterTrayPieces: scatterTrayPieces,
     recomputePositionsOnResize: recomputePositionsOnResize,
-    bringToFront: bringToFront,
-    trySnapPiece: trySnapPiece,
     isTargetMet: isTargetMet,
     formatTime: formatTime,
     formatTarget: formatTarget

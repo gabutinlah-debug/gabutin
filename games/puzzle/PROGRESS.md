@@ -24,6 +24,13 @@
 - [x] Layar main diubah ke tata letak meja ala Jigsaw Explorer: toolbar atas tipis (`←`, `MM:SS`, target, `0/N`, tombol **Tepi**, **Acuan**, **Rapikan**), tanpa footer bawah, alas meja hangat `#EDE6DC`, papan di tengah dengan kepingan tersebar di kiri & kanan pada desktop/landscape (dan di bawah pada portrait), plus gambar acuan mengambang yang bisa dibuka-tutup/diperbesar.
 - [x] Diverifikasi ulang dengan Node check, `node --check`, dan headless Chrome CDP di `360×640` & `1280×800` (uji `Tepi`, `Rapikan`, rotasi, dan `0` celah pada sambungan 5×5).
 
+## Pembaruan v3 (freeform tabletop tanpa kotak grid)
+- [x] Kotak grid papan dihapus total; seluruh kanvas menjadi alas meja terbuka `#EDE6DC`.
+- [x] `game.js` diubah ke sistem grup: kepingan menempel langsung antar-kepingan/antar-grup (dengan chain-merge), seluruh grup bisa digeser bareng, dan selesai otomatis ketika semua menyatu menjadi 1 grup.
+- [x] `Rapikan` hanya menyebar ulang kepingan tunggal (tidak mengganggu grup yang sudah tergabung) dan menghindari area thumbnail acuan mengambang.
+- [x] `Tepi` menampilkan kepingan tepi + grup yang sudah tergabung (otomatis mati saat semua kepingan tepi sudah bergabung).
+- [x] `recomputePositionsOnResize` menjaga jarak presisi antar-kepingan dalam tiap grup saat resize/rotasi.
+
 ## Keputusan Penting
 - Hanya bekerja di `gabutin/games/puzzle/`; `fotobox/` hanya dibaca.
 - `const SITE_URL = "gabutin.pages.dev";` berada di bagian atas `app.js`.

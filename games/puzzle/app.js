@@ -86,16 +86,18 @@
     edgesOnly: false,
     refVisible: true,
     completeStartMs: 0,
+    completeFrom: null,
     celebrating: false,
     resultTimeout: 0,
     lastResult: null,
     drag: {
       pointerId: null,
       piece: null,
+      groupId: null,
+      lastX: 0,
+      lastY: 0,
       startX: 0,
       startY: 0,
-      offsetX: 0,
-      offsetY: 0,
       moved: false
     }
   };
@@ -206,6 +208,7 @@
     }
     app.drag.pointerId = null;
     app.drag.piece = null;
+    app.drag.groupId = null;
     app.drag.moved = false;
     els.canvas.classList.remove("is-dragging");
   }
@@ -430,49 +433,34 @@
 
   function computeLayout(width, height, gridSize) {
     var pad = 10;
-    var gap = 12;
     var isLandscape = width >= height * 1.15;
-    var boardSize, bx, by, trayZones;
+    // Keep full assembled puzzle comfortable inside viewport on both desktop and mobile.
+    var puzzleSize = isLandscape
+      ? Math.floor(Math.min(width - 40, height - 40, 460))
+      : Math.floor(Math.min(width - 24, height - 104, 380));
+    puzzleSize = Math.max(150, puzzleSize);
 
-    if (isLandscape) {
-      // Jigsaw Explorer style: board centered on the mat, loose pieces flank left & right.
-      boardSize = Math.floor(Math.min(height - 32, width * 0.48, 560));
-      boardSize = Math.max(160, boardSize);
-      bx = Math.floor((width - boardSize) / 2);
-      by = Math.floor((height - boardSize) / 2);
-      var leftW = Math.max(96, bx - gap - pad);
-      var rightX = bx + boardSize + gap;
-      var rightW = Math.max(96, width - rightX - pad);
-      trayZones = [
-        { x: pad, y: 118, w: leftW, h: Math.max(100, height - 128) },
-        { x: rightX, y: pad, w: rightW, h: Math.max(100, height - pad * 2) }
-      ];
-    } else {
-      // Portrait HP: leave clean top-left slot for floating reference box, board below, open mat at bottom.
-      var topReserve = 90;
-      var minTrayH = Math.max(150, Math.floor(height * 0.34));
-      boardSize = Math.floor(Math.min(width - pad * 2, height - topReserve - minTrayH - gap - pad, height * 0.48, 480));
-      boardSize = Math.max(150, boardSize);
-      bx = Math.floor((width - boardSize) / 2);
-      by = topReserve;
-      trayZones = [
-        {
-          x: pad,
-          y: by + boardSize + gap,
-          w: Math.max(100, width - pad * 2),
-          h: Math.max(100, height - (by + boardSize + gap + pad))
-        }
-      ];
-    }
+    var refSize = width >= 720 ? 96 : 72;
+    var refPad = width >= 720 ? 12 : 10;
 
     return {
       width: width,
       height: height,
       isLandscape: isLandscape,
-      cellSize: boardSize / gridSize,
-      board: { x: bx, y: by, size: boardSize },
-      tray: trayZones[0],
-      trayZones: trayZones
+      puzzleSize: puzzleSize,
+      cellSize: puzzleSize / gridSize,
+      mat: {
+        x: pad,
+        y: pad,
+        w: Math.max(100, width - pad * 2),
+        h: Math.max(100, height - pad * 2)
+      },
+      refExclude: {
+        x: 0,
+        y: 0,
+        w: refSize + refPad * 2 + 10,
+        h: refSize + refPad * 2 + 10
+      }
     };
   }
 
@@ -519,17 +507,19 @@
 
   /* ---------------- Game Lifecycle ---------------- */
 
-  function isPieceVisible(p) {
-    if (p.locked) return true;
+  function isPieceVisible(p, groupSizes) {
     if (!app.edgesOnly || !app.state) return true;
+    var size = groupSizes ? groupSizes[p.groupId] : (Game.isPieceInJoinedGroup(app.state, p) ? 2 : 1);
+    if (size >= 2) return true;
     return Game.isEdgePiece(p, app.state.gridSize);
   }
 
-  function hasUnlockedEdgePieces() {
+  function hasUnjoinedEdgePieces() {
     if (!app.state) return false;
+    var sizes = Game.getGroupSizes(app.state);
     for (var i = 0; i < app.state.pieces.length; i++) {
       var p = app.state.pieces[i];
-      if (!p.locked && Game.isEdgePiece(p, app.state.gridSize)) return true;
+      if (sizes[p.groupId] === 1 && Game.isEdgePiece(p, app.state.gridSize)) return true;
     }
     return false;
   }
@@ -545,7 +535,8 @@
   function updatePlayHud() {
     if (!app.state) return;
     els.hudTarget.textContent = Game.formatTarget(app.state.difficulty.targetSeconds);
-    els.hudProgress.textContent = app.state.lockedCount + "/" + app.state.totalPieces;
+    var joined = Game.getJoinedPieceCount(app.state);
+    els.hudProgress.textContent = joined + "/" + app.state.totalPieces;
 
     var timeText = Game.formatTime(app.state.elapsedMs);
     if (timeText !== app.lastTimerText || app.state.completed) {
@@ -573,6 +564,7 @@
     app.activeImageId = imageId;
     app.celebrating = false;
     app.completeStartMs = 0;
+    app.completeFrom = null;
     app.timerStartMs = 0;
     app.lastTimerText = "";
     app.edgesOnly = false;
@@ -661,84 +653,81 @@
   }
 
   function drawFrame(nowMs) {
-    if (!app.layout || !app.state) return;
+    if (!app.layout || !app.state) return false;
 
     var dpr = app.dpr;
     var w = app.layout.width;
     var h = app.layout.height;
-    var board = app.layout.board;
-    var grid = app.state.gridSize;
+    var puzzleSize = app.layout.puzzleSize;
     var cell = app.layout.cellSize;
 
+    // Freeform tabletop mat: zero board box, zero grid lines.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Clean tabletop mat board slot (Jigsaw Explorer style)
-    ctx.save();
-    drawRoundedRect(ctx, board.x - 4, board.y - 4, board.size + 8, board.size + 8, 12);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
-    ctx.shadowColor = "rgba(48, 43, 53, 0.12)";
-    ctx.shadowBlur = 16;
-    ctx.shadowOffsetY = 4;
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.strokeStyle = "rgba(48, 43, 53, 0.42)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(48, 43, 53, 0.11)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (var i = 1; i < grid; i++) {
-      var gx = board.x + i * cell;
-      var gy = board.y + i * cell;
-      ctx.moveTo(gx, board.y);
-      ctx.lineTo(gx, board.y + board.size);
-      ctx.moveTo(board.x, gy);
-      ctx.lineTo(board.x + board.size, gy);
-    }
-    ctx.stroke();
-    ctx.restore();
-
     var hasActiveAnim = false;
-    var outlineFade = 1;
-    var celebratePulse = 1;
 
-    if (app.celebrating) {
+    if (app.celebrating && app.sourceCanvas) {
       var cElapsed = nowMs - app.completeStartMs;
-      outlineFade = Math.max(0, 1 - cElapsed / OUTLINE_FADE_MS);
-      if (cElapsed < 360) {
-        celebratePulse = 1 + Math.sin((cElapsed / 360) * Math.PI) * 0.025;
-      }
-      if (cElapsed < CELEBRATE_MS) {
-        hasActiveAnim = true;
-      }
-    }
+      var moveT = Math.min(1, cElapsed / 380);
+      var ease = 1 - Math.pow(1 - moveT, 3);
+      var from = app.completeFrom || { cx: w / 2, cy: h / 2 };
+      var cx = from.cx + (w / 2 - from.cx) * ease;
+      var cy = from.cy + (h / 2 - from.cy) * ease;
+      var outlineFade = Math.max(0, 1 - cElapsed / OUTLINE_FADE_MS);
+      var pulse = cElapsed < 360 ? 1 + Math.sin((cElapsed / 360) * Math.PI) * 0.03 : 1;
 
-    if (app.celebrating && outlineFade <= 0.01 && app.sourceCanvas) {
-      // Reveal seamless full artwork with brief joyful pulse
-      var cx = board.x + board.size / 2;
-      var cy = board.y + board.size / 2;
+      if (cElapsed < CELEBRATE_MS) hasActiveAnim = true;
+
+      if (outlineFade <= 0.01) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(pulse, pulse);
+        drawRoundedRect(ctx, -puzzleSize / 2, -puzzleSize / 2, puzzleSize, puzzleSize, 12);
+        ctx.shadowColor = "rgba(48, 43, 53, 0.22)";
+        ctx.shadowBlur = 24;
+        ctx.shadowOffsetY = 8;
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.clip();
+        ctx.drawImage(app.sourceCanvas, -puzzleSize / 2, -puzzleSize / 2, puzzleSize, puzzleSize);
+        ctx.restore();
+        drawCelebrationSparkles(cElapsed, { x: cx - puzzleSize / 2, y: cy - puzzleSize / 2, size: puzzleSize });
+        return hasActiveAnim;
+      }
+
+      // Cross-fade completed pieces into the seamless artwork centered on mat.
+      var dx = cx - from.cx;
+      var dy = cy - from.cy;
+      var allPieces = app.state.pieces;
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.scale(celebratePulse, celebratePulse);
-      drawRoundedRect(ctx, -board.size / 2, -board.size / 2, board.size, board.size, 8);
-      ctx.clip();
-      ctx.drawImage(app.sourceCanvas, -board.size / 2, -board.size / 2, board.size, board.size);
+      ctx.translate(dx, dy);
+      for (var cp = 0; cp < allPieces.length; cp++) {
+        var pieceDone = allPieces[cp];
+        var bmpDone = app.pieceBitmaps[pieceDone.id];
+        if (!bmpDone) continue;
+        var halfDone = bmpDone.totalSize / 2;
+        ctx.drawImage(bmpDone.canvas, pieceDone.x - halfDone, pieceDone.y - halfDone, bmpDone.totalSize, bmpDone.totalSize);
+      }
       ctx.restore();
 
-      drawCelebrationSparkles(nowMs - app.completeStartMs, board);
-      return hasActiveAnim;
+      ctx.save();
+      ctx.globalAlpha = 1 - outlineFade;
+      ctx.drawImage(app.sourceCanvas, cx - puzzleSize / 2, cy - puzzleSize / 2, puzzleSize, puzzleSize);
+      ctx.restore();
+      drawCelebrationSparkles(cElapsed, { x: cx - puzzleSize / 2, y: cy - puzzleSize / 2, size: puzzleSize });
+      return true;
     }
 
+    var groupSizes = Game.getGroupSizes(app.state);
     var sorted = app.state.pieces.slice().sort(function (a, b) {
-      if (a.locked !== b.locked) return a.locked ? -1 : 1;
       return a.z - b.z;
     });
 
     for (var k = 0; k < sorted.length; k++) {
       var p = sorted[k];
-      if (!isPieceVisible(p)) continue;
+      if (!isPieceVisible(p, groupSizes)) continue;
       var bmp = app.pieceBitmaps[p.id];
       if (!bmp) continue;
 
@@ -746,9 +735,9 @@
       var drawY = p.y;
       if (p.snapAnim) {
         var t = Math.min(1, (nowMs - p.snapAnim.startMs) / p.snapAnim.durationMs);
-        var ease = 1 - Math.pow(1 - t, 3);
-        drawX = p.snapAnim.fromX + (p.snapAnim.toX - p.snapAnim.fromX) * ease;
-        drawY = p.snapAnim.fromY + (p.snapAnim.toY - p.snapAnim.fromY) * ease;
+        var sEase = 1 - Math.pow(1 - t, 3);
+        drawX += p.snapAnim.ox * (1 - sEase);
+        drawY += p.snapAnim.oy * (1 - sEase);
         if (t >= 1) {
           p.snapAnim = null;
         } else {
@@ -756,16 +745,15 @@
         }
       }
 
-      var isDragged = app.drag.piece === p;
+      var isDragged = app.drag.groupId !== null && p.groupId === app.drag.groupId;
       ctx.save();
       ctx.translate(drawX, drawY);
       if (isDragged) {
-        ctx.scale(1.045, 1.045);
         ctx.shadowColor = "rgba(48, 43, 53, 0.34)";
         ctx.shadowBlur = 14;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 8;
-      } else if (!p.locked) {
+      } else if (groupSizes[p.groupId] === 1) {
         ctx.shadowColor = "rgba(48, 43, 53, 0.16)";
         ctx.shadowBlur = 5;
         ctx.shadowOffsetX = 0;
@@ -776,26 +764,17 @@
       ctx.drawImage(bmp.canvas, -half, -half, bmp.totalSize, bmp.totalSize);
       ctx.restore();
 
-      // Subtle mint feedback pulse right after locking
-      if (p.locked && p.placedAt > 0 && nowMs - p.placedAt < SNAP_GLOW_MS) {
-        var gt = (nowMs - p.placedAt) / SNAP_GLOW_MS;
+      // Subtle mint pulse right after snapping to a neighbor.
+      if (p.snapFlashAt > 0 && nowMs - p.snapFlashAt < SNAP_GLOW_MS) {
+        var gt = (nowMs - p.snapFlashAt) / SNAP_GLOW_MS;
         ctx.save();
         ctx.translate(drawX, drawY);
-        ctx.strokeStyle = "rgba(117, 213, 200, " + (1 - gt) * 0.9 + ")";
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(117, 213, 200, " + (1 - gt) * 0.85 + ")";
+        ctx.lineWidth = 3.5;
         ctx.strokeRect(-cell * 0.48, -cell * 0.48, cell * 0.96, cell * 0.96);
         ctx.restore();
         hasActiveAnim = true;
       }
-    }
-
-    // Cross-fade into seamless full image as outlines disappear
-    if (app.celebrating && app.sourceCanvas && outlineFade < 1) {
-      ctx.save();
-      ctx.globalAlpha = 1 - outlineFade;
-      ctx.drawImage(app.sourceCanvas, board.x, board.y, board.size, board.size);
-      ctx.restore();
-      drawCelebrationSparkles(nowMs - app.completeStartMs, board);
     }
 
     return hasActiveAnim;
@@ -866,12 +845,13 @@
 
   function hitTestPiece(px, py) {
     if (!app.state) return null;
-    var unlocked = [];
+    var groupSizes = Game.getGroupSizes(app.state);
+    var candidates = [];
     for (var i = 0; i < app.state.pieces.length; i++) {
       var candidate = app.state.pieces[i];
-      if (!candidate.locked && isPieceVisible(candidate)) unlocked.push(candidate);
+      if (isPieceVisible(candidate, groupSizes)) candidates.push(candidate);
     }
-    unlocked.sort(function (a, b) {
+    candidates.sort(function (a, b) {
       return b.z - a.z;
     });
 
@@ -879,8 +859,8 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     // Exact path hit first (topmost piece wins).
-    for (var j = 0; j < unlocked.length; j++) {
-      var p = unlocked[j];
+    for (var j = 0; j < candidates.length; j++) {
+      var p = candidates[j];
       var bmp = app.pieceBitmaps[p.id];
       if (!bmp) continue;
       var half = bmp.totalSize / 2;
@@ -896,8 +876,8 @@
 
     // Finger-tolerance pass using widened stroke around piece outline.
     ctx.lineWidth = 18;
-    for (var k = 0; k < unlocked.length; k++) {
-      var p2 = unlocked[k];
+    for (var k = 0; k < candidates.length; k++) {
+      var p2 = candidates[k];
       var bmp2 = app.pieceBitmaps[p2.id];
       if (!bmp2) continue;
       var half2 = bmp2.totalSize / 2;
@@ -927,13 +907,14 @@
     e.preventDefault();
     app.drag.pointerId = e.pointerId;
     app.drag.piece = hit;
+    app.drag.groupId = hit.groupId;
     app.drag.startX = pt.x;
     app.drag.startY = pt.y;
-    app.drag.offsetX = pt.x - hit.x;
-    app.drag.offsetY = pt.y - hit.y;
+    app.drag.lastX = pt.x;
+    app.drag.lastY = pt.y;
     app.drag.moved = false;
 
-    Game.bringToFront(app.state, hit);
+    Game.bringGroupToFront(app.state, hit.groupId);
     els.canvas.classList.add("is-dragging");
     try {
       els.canvas.setPointerCapture(e.pointerId);
@@ -944,7 +925,7 @@
   }
 
   function onPointerMove(e) {
-    if (e.pointerId !== app.drag.pointerId || !app.drag.piece || !app.layout) return;
+    if (e.pointerId !== app.drag.pointerId || app.drag.groupId === null || !app.layout) return;
     e.preventDefault();
 
     var pt = getCanvasPoint(e);
@@ -960,25 +941,26 @@
       }
     }
 
-    var margin = app.layout.cellSize * 0.35;
-    app.drag.piece.x = Math.max(margin, Math.min(app.layout.width - margin, pt.x - app.drag.offsetX));
-    app.drag.piece.y = Math.max(margin, Math.min(app.layout.height - margin, pt.y - app.drag.offsetY));
-    Game.syncPieceNormalized(app.drag.piece, app.layout);
+    var dx = pt.x - app.drag.lastX;
+    var dy = pt.y - app.drag.lastY;
+    app.drag.lastX = pt.x;
+    app.drag.lastY = pt.y;
+    Game.moveGroupBy(app.state, app.drag.groupId, dx, dy, app.layout);
     markDirty();
   }
 
   function finishDrag(e, cancelled) {
-    if (e.pointerId !== app.drag.pointerId || !app.drag.piece) return;
+    if (e.pointerId !== app.drag.pointerId || app.drag.groupId === null) return;
 
-    var piece = app.drag.piece;
+    var gid = app.drag.groupId;
     var didMove = app.drag.moved;
     resetDrag();
 
     if (!cancelled && didMove && app.state && !app.state.completed) {
       var now = performance.now();
       app.state.moves++;
-      var snapped = Game.trySnapPiece(app.state, piece, app.layout, now);
-      if (snapped && app.edgesOnly && !hasUnlockedEdgePieces()) {
+      var snap = Game.trySnapGroup(app.state, gid, app.layout, now);
+      if (snap.merged && app.edgesOnly && !hasUnjoinedEdgePieces()) {
         app.edgesOnly = false;
         syncToolbarButtons();
       }
@@ -999,6 +981,8 @@
       app.state.elapsedMs = Math.max(0, nowMs - app.timerStartMs);
     }
     updatePlayHud();
+    var bounds = Game.getGroupBounds(app.state.pieces, app.layout.cellSize);
+    app.completeFrom = { cx: bounds.cx, cy: bounds.cy };
     app.celebrating = true;
     app.completeStartMs = nowMs;
     markDirty();

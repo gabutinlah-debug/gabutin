@@ -22,32 +22,32 @@ const FRAMES = [
   {
     id: "pejuang-skripsi",
     name: "Pejuang Skripsi",
-    src: "frames/pejuang-skripsi.png",
+    src: "frames/pejuang-skripsi.webp",
   },
   {
     id: "tanggal-tua",
     name: "Tanggal Tua",
-    src: "frames/tanggal-tua.png",
+    src: "frames/tanggal-tua.webp",
   },
   {
     id: "uinsuska-panam",
     name: "UIN Suska Panam",
-    src: "frames/uinsuska-panam.png",
+    src: "frames/uinsuska-panam.webp",
   },
   {
     id: "unilak-rumbai",
     name: "Unilak Rumbai",
-    src: "frames/unilak-rumbai.png",
+    src: "frames/unilak-rumbai.webp",
   },
   {
     id: "unri-binawidya",
     name: "UNRI Bina Widya",
-    src: "frames/unri-binawidya.png",
+    src: "frames/unri-binawidya.webp",
   },
   {
     id: "umri-resmi",
     name: "UMRI Pekanbaru",
-    src: "frames/umri-resmi-1200x3600.png",
+    src: "frames/umri-resmi-1200x3600.webp",
   },
 ];
 
