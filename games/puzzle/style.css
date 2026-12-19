@@ -480,6 +480,33 @@ p {
   background: #ffd3dc;
 }
 
+.hud-timer.is-urgent {
+  background: #ffb770;
+  animation: hudPulse 1s ease-in-out infinite;
+}
+
+.hud-timer.is-critical {
+  background: var(--pink);
+  color: #ffffff;
+  animation: hudPulse 0.55s ease-in-out infinite;
+}
+
+@keyframes hudPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-timer.is-urgent,
+  .hud-timer.is-critical {
+    animation: none;
+  }
+}
+
 .hud-sep {
   opacity: 0.55;
   font-weight: 600;

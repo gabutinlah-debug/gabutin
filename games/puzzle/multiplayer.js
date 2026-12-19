@@ -552,6 +552,20 @@
     });
   }
 
+  function markFinished(code) {
+    var safeCode = normalizeCode(code);
+    if (isDemoMode()) {
+      patchLocalRoom(safeCode, function (r) {
+        if (r.meta) r.meta.status = "finished";
+        return r;
+      });
+      return Promise.resolve();
+    }
+    return ensureFirebase().then(function (db) {
+      return db.ref("rooms/" + safeCode + "/meta/status").set("finished");
+    });
+  }
+
   function returnToLobby(code) {
     var safeCode = normalizeCode(code);
     if (isDemoMode()) {
@@ -750,6 +764,7 @@
     setReady: setReady,
     startMatch: startMatch,
     markPlaying: markPlaying,
+    markFinished: markFinished,
     returnToLobby: returnToLobby,
     sendVersusProgress: sendVersusProgress,
     sendVersusFinish: sendVersusFinish,

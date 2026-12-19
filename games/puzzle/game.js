@@ -8,7 +8,9 @@
       gridSize: 3,
       pieceCount: 9,
       targetSeconds: 180,
-      targetLabel: "3 menit"
+      targetLabel: "3 menit",
+      mpLimitSeconds: 90,
+      mpLimitLabel: "1:30"
     },
     {
       id: "medium",
@@ -16,7 +18,9 @@
       gridSize: 4,
       pieceCount: 16,
       targetSeconds: 300,
-      targetLabel: "5 menit"
+      targetLabel: "5 menit",
+      mpLimitSeconds: 180,
+      mpLimitLabel: "3:00"
     },
     {
       id: "hard",
@@ -24,7 +28,9 @@
       gridSize: 5,
       pieceCount: 25,
       targetSeconds: 600,
-      targetLabel: "10 menit"
+      targetLabel: "10 menit",
+      mpLimitSeconds: 360,
+      mpLimitLabel: "6:00"
     }
   ];
 

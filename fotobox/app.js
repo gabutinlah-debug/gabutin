@@ -146,11 +146,16 @@ const state = {
   },
 };
 
+let idleWatcher = null;
+
 function showScreen(name) {
   state.activeScreen = name;
   Object.entries(dom.screens).forEach(([key, el]) => {
     el.hidden = key !== name;
   });
+  if (idleWatcher && name !== "home") {
+    idleWatcher.touch();
+  }
 }
 
 function setResultFeedback(message) {
@@ -1365,6 +1370,21 @@ function checkInviteQueryOnBoot() {
 initInAppBanner();
 initFramePicker();
 wireEvents();
+if (window.GabutinIdle) {
+  idleWatcher = window.GabutinIdle.create({
+    isActive: () =>
+      state.activeScreen !== "home" ||
+      Boolean(state.stream) ||
+      Boolean(state.online.controller),
+    onTimeout: () => {
+      returnToHome();
+      window.GabutinIdle.showNotice(
+        "Sesi Fotobox diakhiri otomatis karena tidak ada aktivitas selama 15 menit."
+      );
+    },
+  });
+  idleWatcher.start();
+}
 if (!checkInviteQueryOnBoot()) {
   showScreen("home");
 }

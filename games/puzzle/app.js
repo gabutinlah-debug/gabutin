@@ -12,8 +12,6 @@
   var SNAP_GLOW_MS = 380;
   var LOCK_TTL_MS = 10000;
   var DRAG_THROTTLE_MS = 75;
-  var MP_IDLE_TIMEOUT_MS = 20 * 60 * 1000;
-  var MP_IDLE_CHECK_MS = 30 * 1000;
 
   var BUILTIN_IMAGES = [
     { id: "kantin", name: "Kantin Kampus", src: "images/kantin.svg" },
@@ -161,10 +159,12 @@
       lastRemoteBoardTs: 0,
       lobbyCustomPhoto: null,
       leaving: false,
-      lastActivityMs: 0,
-      idleTimer: 0
+      matchStartAt: 0,
+      timedOut: false
     }
   };
+
+  var globalIdleWatcher = null;
 
   /* ---------------- Storage Helpers ---------------- */
 
@@ -397,38 +397,13 @@
     els.mpCountdown.hidden = true;
   }
 
-  function touchMpActivity() {
-    if (app.mp.active) {
-      app.mp.lastActivityMs = Date.now();
-    }
-  }
-
-  function stopMpIdleTimer() {
-    if (app.mp.idleTimer) {
-      clearInterval(app.mp.idleTimer);
-      app.mp.idleTimer = 0;
-    }
-  }
-
-  function checkMpIdle() {
-    if (!app.mp.active) {
-      stopMpIdleTimer();
-      return;
-    }
-    if (Date.now() - app.mp.lastActivityMs >= MP_IDLE_TIMEOUT_MS) {
-      exitMpRoom("Koneksi diputus otomatis karena tidak ada aktivitas selama 20 menit.");
-    }
-  }
-
-  function startMpIdleTimer() {
-    stopMpIdleTimer();
-    app.mp.lastActivityMs = Date.now();
-    app.mp.idleTimer = setInterval(checkMpIdle, MP_IDLE_CHECK_MS);
+  function getMpLimitMs() {
+    var secs = app.state && app.state.difficulty ? app.state.difficulty.mpLimitSeconds : 180;
+    return secs * 1000;
   }
 
   function resetMpState(keepTab) {
     clearCountdownTimer();
-    stopMpIdleTimer();
     if (app.mp.unsubscribe) {
       app.mp.unsubscribe();
       app.mp.unsubscribe = null;
@@ -441,8 +416,11 @@
     app.mp.coopVersion = 0;
     app.mp.lobbyCustomPhoto = null;
     app.mp.leaving = false;
+    app.mp.matchStartAt = 0;
+    app.mp.timedOut = false;
     els.mpVersusBar.hidden = true;
     els.mpCoopBar.hidden = true;
+    els.timerWrap.classList.remove("is-urgent", "is-critical");
     els.soloResultActions.hidden = false;
     els.mpResultActions.hidden = true;
     els.mpResultBoard.hidden = true;
@@ -601,7 +579,7 @@
           ' role="radio" aria-checked="' + (dSel ? "true" : "false") + '"' +
           ' data-lobby-diff="' + d.id + '">' +
           '<span class="level-name">' + d.name + "</span>" +
-          '<span class="level-sub">' + dims.cols + "×" + dims.rows + " • " + d.targetLabel + "</span>" +
+          '<span class="level-sub">' + dims.cols + "×" + dims.rows + " • ⏱ " + d.mpLimitLabel + "</span>" +
           "</button>";
       }
       els.lobbyLevelGrid.innerHTML = lvlHtml;
@@ -617,7 +595,7 @@
         '<img class="lobby-guest-thumb" src="' + thumbSrc + '" alt="Pratinjau puzzle">' +
         '<div class="lobby-guest-meta">' +
         "<span>" + escapeHtml(imgName) + "</span>" +
-        "<span>" + modeLabel + " • " + diffObj.name + " (" + gDims.cols + "×" + gDims.rows + ")</span>" +
+        "<span>" + modeLabel + " • " + diffObj.name + " (" + gDims.cols + "×" + gDims.rows + ") • ⏱ " + diffObj.mpLimitLabel + "</span>" +
         "</div>";
     }
 
@@ -704,18 +682,35 @@
     els.soloResultActions.hidden = true;
     els.mpResultActions.hidden = false;
 
+    var isTimedOut = Boolean(app.lastResult && app.lastResult.timedOut);
+
     if (mode === "coop") {
       var p1 = room.players.p1;
       var p2 = room.players.p2;
       var teamNames = [p1 ? p1.name : "Host", p2 ? p2.name : "Teman"].join(" & ");
-      els.resultTargetPill.textContent = "Kompak Selesai!";
-      els.resultTargetPill.classList.add("is-hit");
-      els.resultTargetPill.classList.remove("is-miss");
-      els.mpResultBoard.innerHTML =
-        '<div class="mp-result-row is-winner">' +
-        '<div class="mp-result-row-left"><span class="mp-result-row-name">Tim: ' + escapeHtml(teamNames) + "</span></div>" +
-        '<span class="mp-result-row-meta">' + Game.formatTime(app.lastResult ? app.lastResult.elapsedMs : 0) + "</span>" +
-        "</div>";
+      if (isTimedOut) {
+        els.resultTargetPill.textContent = "Waktu Habis!";
+        els.resultTargetPill.classList.remove("is-hit");
+        els.resultTargetPill.classList.add("is-miss");
+        var coopJoined = app.lastResult && typeof app.lastResult.joinedCount === "number"
+          ? app.lastResult.joinedCount
+          : 0;
+        var coopTotal = app.lastResult ? app.lastResult.pieceCount : 0;
+        els.mpResultBoard.innerHTML =
+          '<div class="mp-result-row">' +
+          '<div class="mp-result-row-left"><span class="mp-result-row-name">Tim: ' + escapeHtml(teamNames) + "</span></div>" +
+          '<span class="mp-result-row-meta">' + coopJoined + "/" + coopTotal + " keping</span>" +
+          "</div>";
+      } else {
+        els.resultTargetPill.textContent = "Kompak Selesai!";
+        els.resultTargetPill.classList.add("is-hit");
+        els.resultTargetPill.classList.remove("is-miss");
+        els.mpResultBoard.innerHTML =
+          '<div class="mp-result-row is-winner">' +
+          '<div class="mp-result-row-left"><span class="mp-result-row-name">Tim: ' + escapeHtml(teamNames) + "</span></div>" +
+          '<span class="mp-result-row-meta">' + Game.formatTime(app.lastResult ? app.lastResult.elapsedMs : 0) + "</span>" +
+          "</div>";
+      }
       return;
     }
 
@@ -724,14 +719,51 @@
       .map(function (rk) { return { role: rk, pl: room.players[rk] }; })
       .filter(function (item) { return Boolean(item.pl); });
     rows.sort(function (a, b) {
-      if (a.role === winnerRole) return -1;
-      if (b.role === winnerRole) return 1;
+      if (winnerRole) {
+        if (a.role === winnerRole) return -1;
+        if (b.role === winnerRole) return 1;
+      }
       if (a.pl.finished && !b.pl.finished) return -1;
       if (!a.pl.finished && b.pl.finished) return 1;
-      return (a.pl.elapsedMs || Infinity) - (b.pl.elapsedMs || Infinity);
+      if (a.pl.finished && b.pl.finished) {
+        return (a.pl.elapsedMs || Infinity) - (b.pl.elapsedMs || Infinity);
+      }
+      var joinedDiff = (b.pl.joined || 0) - (a.pl.joined || 0);
+      if (joinedDiff !== 0) return joinedDiff;
+      return (a.pl.moves || 0) - (b.pl.moves || 0);
     });
 
-    if (winnerRole === app.mp.role) {
+    var effectiveWinner = winnerRole || "";
+    var isTie = false;
+    if (!effectiveWinner && isTimedOut && rows.length > 0) {
+      if (
+        rows.length >= 2 &&
+        !rows[0].pl.finished &&
+        !rows[1].pl.finished &&
+        (rows[0].pl.joined || 0) === (rows[1].pl.joined || 0) &&
+        (rows[0].pl.moves || 0) === (rows[1].pl.moves || 0)
+      ) {
+        isTie = true;
+      } else {
+        effectiveWinner = rows[0].role;
+      }
+    }
+
+    if (isTimedOut && !winnerRole) {
+      if (isTie) {
+        els.resultTargetPill.textContent = "Waktu Habis — Seri!";
+        els.resultTargetPill.classList.remove("is-hit");
+        els.resultTargetPill.classList.add("is-miss");
+      } else if (effectiveWinner === app.mp.role) {
+        els.resultTargetPill.textContent = "Waktu Habis — Kamu Menang!";
+        els.resultTargetPill.classList.add("is-hit");
+        els.resultTargetPill.classList.remove("is-miss");
+      } else {
+        els.resultTargetPill.textContent = "Waktu Habis — Lawan Unggul!";
+        els.resultTargetPill.classList.remove("is-hit");
+        els.resultTargetPill.classList.add("is-miss");
+      }
+    } else if (winnerRole === app.mp.role) {
       els.resultTargetPill.textContent = "Kamu Menang!";
       els.resultTargetPill.classList.add("is-hit");
       els.resultTargetPill.classList.remove("is-miss");
@@ -744,7 +776,7 @@
     var html = "";
     for (var i = 0; i < rows.length; i++) {
       var item = rows[i];
-      var isWin = item.role === winnerRole;
+      var isWin = Boolean(effectiveWinner && item.role === effectiveWinner);
       var meta = item.pl.finished
         ? Game.formatTime(item.pl.elapsedMs)
         : ((item.pl.joined || 0) + "/" + (item.pl.total || 0) + " keping");
@@ -907,6 +939,9 @@
     app.mp.mode = room.meta && room.meta.mode === "coop" ? "coop" : "versus";
     app.mp.coopVersion = 0;
     app.mp.lastRemoteBoardTs = 0;
+    app.mp.timedOut = false;
+    var matchStartRef = match.startAt || (MP.getServerNow() + 2500);
+    app.mp.matchStartAt = matchStartRef + 380;
 
     var hasCustom = settings.imageId === "custom" && Boolean(settings.customPhotoData);
     var assetPromise;
@@ -948,7 +983,7 @@
           }
         );
         renderMpHudBars(room);
-        startMpCountdown(match.startAt || (MP.getServerNow() + 2500));
+        startMpCountdown(matchStartRef);
         if (app.mp.mode === "versus") {
           MP.sendVersusProgress(app.mp.code, app.mp.role, 0, app.state.totalPieces, 0);
         }
@@ -1010,9 +1045,13 @@
 
     if (status === "finished") {
       if (app.mp.mode === "coop" && room.coop && room.coop.board && !els.screenPlay.hidden) {
-        applyRemoteCoopBoard(room.coop.board);
+        if (room.coop.board.completed) {
+          applyRemoteCoopBoard(room.coop.board);
+        }
       }
-      if (!els.screenResult.hidden) {
+      if (app.state && !app.state.completed && !els.screenPlay.hidden && !app.mp.timedOut) {
+        handleMpTimeUp();
+      } else if (!els.screenResult.hidden) {
         renderMpResultBoard(room);
       }
     }
@@ -1026,12 +1065,14 @@
     app.mp.room = res.room;
     app.mp.startedMatchId = "";
     app.mp.leaving = false;
+    app.mp.matchStartAt = 0;
+    app.mp.timedOut = false;
     setLobbyFeedback("", true);
     renderLobby(res.room);
     showScreen("lobby");
     if (app.mp.unsubscribe) app.mp.unsubscribe();
     app.mp.unsubscribe = MP.subscribeRoom(res.code, handleRoomSnapshot);
-    startMpIdleTimer();
+    if (globalIdleWatcher) globalIdleWatcher.touch();
   }
 
   /* ---------------- Setup UI ---------------- */
@@ -1382,10 +1423,29 @@
 
   function updatePlayHud() {
     if (!app.state) return;
-    els.hudTarget.textContent = Game.formatTarget(app.state.difficulty.targetSeconds);
     var joined = Game.getJoinedPieceCount(app.state);
     els.hudProgress.textContent = joined + "/" + app.state.totalPieces;
 
+    if (app.mp.active) {
+      var limitMs = getMpLimitMs();
+      var elapsed = app.state.started ? app.state.elapsedMs : 0;
+      var remainingMs = Math.max(0, limitMs - elapsed);
+      var displayMs = Math.ceil(remainingMs / 1000) * 1000;
+      var mpTimeText = Game.formatTime(displayMs);
+      els.hudTarget.textContent = app.state.difficulty.mpLimitLabel;
+      if (mpTimeText !== app.lastTimerText || app.state.completed) {
+        els.hudTimer.textContent = mpTimeText;
+        app.lastTimerText = mpTimeText;
+      }
+      var isUrgent = app.state.started && !app.state.completed && remainingMs > 10000 && remainingMs <= 30000;
+      var isCritical = app.state.started && !app.state.completed && remainingMs <= 10000;
+      els.timerWrap.classList.remove("is-over");
+      els.timerWrap.classList.toggle("is-urgent", isUrgent);
+      els.timerWrap.classList.toggle("is-critical", isCritical);
+      return;
+    }
+
+    els.hudTarget.textContent = Game.formatTarget(app.state.difficulty.targetSeconds);
     var timeText = Game.formatTime(app.state.elapsedMs);
     if (timeText !== app.lastTimerText || app.state.completed) {
       els.hudTimer.textContent = timeText;
@@ -1394,12 +1454,14 @@
 
     var isOver = app.state.elapsedMs > app.state.difficulty.targetSeconds * 1000;
     els.timerWrap.classList.toggle("is-over", isOver);
+    els.timerWrap.classList.remove("is-urgent", "is-critical");
   }
 
   function startSessionWithSource(sourceCanvas, previewSrc, imageName, isCustom, imageId, opts) {
     stopLoopAndTimers();
     resetDrag();
     clearPieceBitmaps();
+    if (globalIdleWatcher) globalIdleWatcher.touch();
 
     if (sourceCanvas !== app.sourceCanvas) {
       clearSourceCanvas();
@@ -1692,7 +1754,15 @@
     var keepLooping = false;
 
     if (app.state && app.state.started && !app.state.completed && !els.screenPlay.hidden) {
-      app.state.elapsedMs = nowMs - app.timerStartMs;
+      if (app.mp.active && app.mp.matchStartAt > 0) {
+        app.state.elapsedMs = Math.max(0, MP.getServerNow() - app.mp.matchStartAt);
+        if (app.state.elapsedMs >= getMpLimitMs()) {
+          handleMpTimeUp();
+          return;
+        }
+      } else {
+        app.state.elapsedMs = nowMs - app.timerStartMs;
+      }
       updatePlayHud();
       keepLooping = true;
     }
@@ -1954,6 +2024,41 @@
     }, CELEBRATE_MS);
   }
 
+  function handleMpTimeUp() {
+    if (!app.mp.active || app.mp.timedOut || !app.state || app.state.completed) return;
+    app.mp.timedOut = true;
+    app.state.completed = true;
+    app.state.elapsedMs = getMpLimitMs();
+    resetDrag();
+    if (app.mp.mode === "coop") {
+      MP.clearCoopLock(app.mp.code, app.mp.role);
+    }
+    var joined = Game.getJoinedPieceCount(app.state);
+    if (app.mp.mode === "versus") {
+      MP.sendVersusProgress(app.mp.code, app.mp.role, joined, app.state.totalPieces, app.state.moves);
+    }
+    if (app.mp.role === "p1") {
+      MP.markFinished(app.mp.code);
+    }
+    updatePlayHud();
+    app.lastResult = {
+      imageId: app.activeImageId,
+      imageName: app.activeImageName,
+      isCustom: app.isCustomActive,
+      previewSrc: app.activePreviewSrc,
+      difficulty: app.state.difficulty,
+      pieceCount: app.state.totalPieces,
+      joinedCount: joined,
+      elapsedMs: app.state.elapsedMs,
+      moves: app.state.moves,
+      targetHit: false,
+      timedOut: true,
+      isNewRecord: false,
+      best: null
+    };
+    showResultScreen();
+  }
+
   function showResultScreen() {
     var r = app.lastResult;
     if (!r) return;
@@ -1961,8 +2066,12 @@
     els.resultImage.src = r.previewSrc;
     els.resLevel.textContent = r.difficulty.name;
     els.resPieces.textContent = r.pieceCount + " keping";
-    els.resTime.textContent = Game.formatTime(r.elapsedMs);
-    els.resTarget.textContent = r.difficulty.targetLabel;
+    els.resTime.textContent = r.timedOut
+      ? ("Habis (" + r.difficulty.mpLimitLabel + ")")
+      : Game.formatTime(r.elapsedMs);
+    els.resTarget.textContent = r.timedOut
+      ? r.difficulty.mpLimitLabel
+      : r.difficulty.targetLabel;
     els.resMoves.textContent = String(r.moves);
 
     if (r.isCustom) {
@@ -2543,16 +2652,6 @@
     exitMpRoom("");
   });
 
-  ["pointerdown", "keydown", "touchstart", "wheel"].forEach(function (evName) {
-    window.addEventListener(evName, touchMpActivity, { passive: true });
-  });
-
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible" && app.mp.active) {
-      checkMpIdle();
-    }
-  });
-
   window.addEventListener("beforeunload", function () {
     if (app.mp.active && MP) {
       MP.leaveRoom(app.mp.code, app.mp.role);
@@ -2568,6 +2667,29 @@
   syncMpSubmodeCards();
   renderImageCards();
   renderLevelCards();
+
+  if (window.GabutinIdle) {
+    globalIdleWatcher = window.GabutinIdle.create({
+      isActive: function () {
+        return app.mp.active || !els.screenPlay.hidden || !els.screenResult.hidden;
+      },
+      onTimeout: function () {
+        if (app.mp.active) {
+          exitMpRoom("Koneksi diputus otomatis karena tidak ada aktivitas selama 15 menit.");
+          window.GabutinIdle.showNotice("Sesi multiplayer diputus karena tidak aktif selama 15 menit.");
+        } else {
+          stopLoopAndTimers();
+          resetDrag();
+          clearPieceBitmaps();
+          app.state = null;
+          app.celebrating = false;
+          showScreen("setup");
+          window.GabutinIdle.showNotice("Sesi puzzle dijeda otomatis karena tidak aktif selama 15 menit.");
+        }
+      }
+    });
+    globalIdleWatcher.start();
+  }
 
   try {
     var params = new URLSearchParams(window.location.search);
