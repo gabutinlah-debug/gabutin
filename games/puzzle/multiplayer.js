@@ -640,8 +640,7 @@
         r.players[role].elapsedMs = safeMs;
         if (!r.match) r.match = {};
         if (!r.match.winnerRole) r.match.winnerRole = role;
-        var allDone = (!r.players.p1 || r.players.p1.finished) && (!r.players.p2 || r.players.p2.finished);
-        if (allDone && r.meta) r.meta.status = "finished";
+        if (r.meta) r.meta.status = "finished";
         return r;
       });
       return Promise.resolve();
@@ -659,6 +658,8 @@
         return ref.child("match/winnerRole").transaction(function (current) {
           return current || role;
         });
+      }).then(function () {
+        return ref.child("meta/status").set("finished");
       });
     });
   }

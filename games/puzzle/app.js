@@ -81,6 +81,10 @@
     mpCountdown: document.getElementById("mp-countdown"),
     mpCountdownNum: document.getElementById("mp-countdown-num"),
     resultTargetPill: document.getElementById("result-target-pill"),
+    resultHeading: document.getElementById("result-heading"),
+    mpVerdictBanner: document.getElementById("mp-verdict-banner"),
+    mpVerdictBadge: document.getElementById("mp-verdict-badge"),
+    mpVerdictSub: document.getElementById("mp-verdict-sub"),
     resultImage: document.getElementById("result-image"),
     resLevel: document.getElementById("res-level"),
     resPieces: document.getElementById("res-pieces"),
@@ -424,6 +428,7 @@
     els.soloResultActions.hidden = false;
     els.mpResultActions.hidden = true;
     els.mpResultBoard.hidden = true;
+    els.mpVerdictBanner.hidden = true;
     if (!keepTab) setSetupTab("solo");
   }
 
@@ -672,9 +677,19 @@
     }
   }
 
+  function setMpVerdict(kind, badge, sub, heading) {
+    els.mpVerdictBanner.hidden = false;
+    els.mpVerdictBanner.classList.remove("is-victory", "is-defeat", "is-draw");
+    els.mpVerdictBanner.classList.add(kind);
+    els.mpVerdictBadge.textContent = badge;
+    els.mpVerdictSub.textContent = sub;
+    els.resultHeading.textContent = heading;
+  }
+
   function renderMpResultBoard(room) {
     if (!app.mp.active || !room || !room.players) {
       els.mpResultBoard.hidden = true;
+      els.mpVerdictBanner.hidden = true;
       return;
     }
     var mode = room.meta && room.meta.mode === "coop" ? "coop" : "versus";
@@ -688,7 +703,14 @@
       var p1 = room.players.p1;
       var p2 = room.players.p2;
       var teamNames = [p1 ? p1.name : "Host", p2 ? p2.name : "Teman"].join(" & ");
+      var coopMoves = app.lastResult ? app.lastResult.moves : 0;
       if (isTimedOut) {
+        setMpVerdict(
+          "is-draw",
+          "⏱️ WAKTU HABIS",
+          "Waktu tim habis, coba lagi di ronde berikutnya!",
+          "Waktu Habis!"
+        );
         els.resultTargetPill.textContent = "Waktu Habis!";
         els.resultTargetPill.classList.remove("is-hit");
         els.resultTargetPill.classList.add("is-miss");
@@ -697,18 +719,33 @@
           : 0;
         var coopTotal = app.lastResult ? app.lastResult.pieceCount : 0;
         els.mpResultBoard.innerHTML =
+          '<div class="mp-summary-title">Ringkasan Pertandingan</div>' +
           '<div class="mp-result-row">' +
+          '<div class="mp-result-row-top">' +
           '<div class="mp-result-row-left"><span class="mp-result-row-name">Tim: ' + escapeHtml(teamNames) + "</span></div>" +
           '<span class="mp-result-row-meta">' + coopJoined + "/" + coopTotal + " keping</span>" +
+          "</div>" +
+          '<div class="mp-result-row-stats"><span>' + coopJoined + "/" + coopTotal + " keping • " + coopMoves + " langkah</span><span>Waktu habis</span></div>" +
           "</div>";
       } else {
+        setMpVerdict(
+          "is-victory",
+          "🏆 VICTORY",
+          "Selamat, tim kalian kompak menyelesaikan puzzle!",
+          "Kompak Selesai!"
+        );
         els.resultTargetPill.textContent = "Kompak Selesai!";
         els.resultTargetPill.classList.add("is-hit");
         els.resultTargetPill.classList.remove("is-miss");
+        var coopTotalDone = app.lastResult ? app.lastResult.pieceCount : 0;
         els.mpResultBoard.innerHTML =
+          '<div class="mp-summary-title">Ringkasan Pertandingan</div>' +
           '<div class="mp-result-row is-winner">' +
+          '<div class="mp-result-row-top">' +
           '<div class="mp-result-row-left"><span class="mp-result-row-name">Tim: ' + escapeHtml(teamNames) + "</span></div>" +
           '<span class="mp-result-row-meta">' + Game.formatTime(app.lastResult ? app.lastResult.elapsedMs : 0) + "</span>" +
+          "</div>" +
+          '<div class="mp-result-row-stats"><span>' + coopTotalDone + "/" + coopTotalDone + " keping • " + coopMoves + " langkah</span><span>Selesai</span></div>" +
           "</div>";
       }
       return;
@@ -749,44 +786,67 @@
       }
     }
 
-    if (isTimedOut && !winnerRole) {
-      if (isTie) {
-        els.resultTargetPill.textContent = "Waktu Habis — Seri!";
-        els.resultTargetPill.classList.remove("is-hit");
-        els.resultTargetPill.classList.add("is-miss");
-      } else if (effectiveWinner === app.mp.role) {
-        els.resultTargetPill.textContent = "Waktu Habis — Kamu Menang!";
-        els.resultTargetPill.classList.add("is-hit");
-        els.resultTargetPill.classList.remove("is-miss");
-      } else {
-        els.resultTargetPill.textContent = "Waktu Habis — Lawan Unggul!";
-        els.resultTargetPill.classList.remove("is-hit");
-        els.resultTargetPill.classList.add("is-miss");
-      }
-    } else if (winnerRole === app.mp.role) {
+    if (isTie) {
+      setMpVerdict(
+        "is-draw",
+        "⏱️ SERI",
+        "Waktu habis dengan skor imbang!",
+        "Pertandingan Seri!"
+      );
+      els.resultTargetPill.textContent = "Waktu Habis — Seri!";
+      els.resultTargetPill.classList.remove("is-hit");
+      els.resultTargetPill.classList.add("is-miss");
+    } else if (effectiveWinner === app.mp.role) {
+      setMpVerdict(
+        "is-victory",
+        "🏆 VICTORY",
+        "Selamat, kamu menang!",
+        "Selamat, Kamu Menang!"
+      );
       els.resultTargetPill.textContent = "Kamu Menang!";
       els.resultTargetPill.classList.add("is-hit");
       els.resultTargetPill.classList.remove("is-miss");
-    } else if (winnerRole) {
-      els.resultTargetPill.textContent = "Lawan Lebih Cepat!";
+    } else if (effectiveWinner) {
+      setMpVerdict(
+        "is-defeat",
+        "😔 DEFEAT",
+        isTimedOut
+          ? "Kamu kalah — keping lawan lebih banyak!"
+          : "Kamu kalah — lawan selesai lebih dulu!",
+        "Kamu Kalah!"
+      );
+      els.resultTargetPill.textContent = "Kamu Kalah";
       els.resultTargetPill.classList.remove("is-hit");
       els.resultTargetPill.classList.add("is-miss");
     }
 
-    var html = "";
+    var fallbackTotal = app.lastResult ? app.lastResult.pieceCount : 0;
+    var html = '<div class="mp-summary-title">Ringkasan Pertandingan</div>';
     for (var i = 0; i < rows.length; i++) {
       var item = rows[i];
       var isWin = Boolean(effectiveWinner && item.role === effectiveWinner);
+      var tagText = isTie ? "Seri" : (isWin ? "Menang" : "Kalah");
+      var plTotal = item.pl.total || fallbackTotal;
+      var plJoined = item.pl.finished ? plTotal : (item.pl.joined || 0);
+      var plMoves = item.pl.moves || 0;
       var meta = item.pl.finished
         ? Game.formatTime(item.pl.elapsedMs)
-        : ((item.pl.joined || 0) + "/" + (item.pl.total || 0) + " keping");
+        : (plJoined + "/" + plTotal + " keping");
+      var statusText = item.pl.finished ? "Selesai" : "Belum selesai";
       html +=
         '<div class="mp-result-row' + (isWin ? " is-winner" : "") + '">' +
+        '<div class="mp-result-row-top">' +
         '<div class="mp-result-row-left">' +
         '<span class="player-dot" style="background:' + escapeHtml(item.pl.color || MP.PLAYER_COLORS[item.role]) + '"></span>' +
         '<span class="mp-result-row-name">' + (isWin ? "🏆 " : "") + escapeHtml(item.pl.name) + (item.role === app.mp.role ? " (Kamu)" : "") + "</span>" +
+        '<span class="mp-result-tag">' + tagText + "</span>" +
         "</div>" +
         '<span class="mp-result-row-meta">' + meta + "</span>" +
+        "</div>" +
+        '<div class="mp-result-row-stats">' +
+        "<span>" + plJoined + "/" + plTotal + " keping • " + plMoves + " langkah</span>" +
+        "<span>" + statusText + "</span>" +
+        "</div>" +
         "</div>";
     }
     els.mpResultBoard.innerHTML = html;
@@ -1030,6 +1090,18 @@
         startMpMatch(room);
         return;
       }
+      if (
+        app.mp.mode === "versus" &&
+        room.match &&
+        room.match.winnerRole &&
+        room.match.winnerRole !== app.mp.role &&
+        app.state &&
+        !app.state.completed &&
+        !els.screenPlay.hidden
+      ) {
+        handleMpVersusDefeat(room);
+        return;
+      }
       if (!els.screenPlay.hidden) {
         renderMpHudBars(room);
         if (app.mp.mode === "coop" && room.coop) {
@@ -1049,7 +1121,17 @@
           applyRemoteCoopBoard(room.coop.board);
         }
       }
-      if (app.state && !app.state.completed && !els.screenPlay.hidden && !app.mp.timedOut) {
+      if (
+        app.mp.mode === "versus" &&
+        room.match &&
+        room.match.winnerRole &&
+        room.match.winnerRole !== app.mp.role &&
+        app.state &&
+        !app.state.completed &&
+        !els.screenPlay.hidden
+      ) {
+        handleMpVersusDefeat(room);
+      } else if (app.state && !app.state.completed && !els.screenPlay.hidden && !app.mp.timedOut) {
         handleMpTimeUp();
       } else if (!els.screenResult.hidden) {
         renderMpResultBoard(room);
@@ -2059,17 +2141,52 @@
     showResultScreen();
   }
 
+  function handleMpVersusDefeat(room) {
+    if (!app.mp.active || !app.state || app.state.completed) return;
+    app.state.completed = true;
+    var elapsedMs = app.mp.matchStartAt > 0
+      ? Math.max(0, MP.getServerNow() - app.mp.matchStartAt)
+      : Math.max(0, performance.now() - app.timerStartMs);
+    app.state.elapsedMs = elapsedMs;
+    resetDrag();
+    updatePlayHud();
+    var joined = Game.getJoinedPieceCount(app.state);
+    MP.sendVersusProgress(app.mp.code, app.mp.role, joined, app.state.totalPieces, app.state.moves);
+    app.lastResult = {
+      imageId: app.activeImageId,
+      imageName: app.activeImageName,
+      isCustom: app.isCustomActive,
+      previewSrc: app.activePreviewSrc,
+      difficulty: app.state.difficulty,
+      pieceCount: app.state.totalPieces,
+      joinedCount: joined,
+      elapsedMs: elapsedMs,
+      moves: app.state.moves,
+      targetHit: false,
+      timedOut: false,
+      defeated: true,
+      winnerRole: room.match && room.match.winnerRole,
+      isNewRecord: false,
+      best: null
+    };
+    showResultScreen();
+  }
+
   function showResultScreen() {
     var r = app.lastResult;
     if (!r) return;
 
+    els.resultHeading.textContent = "Puzzle Utuh!";
+    els.mpVerdictBanner.hidden = true;
     els.resultImage.src = r.previewSrc;
     els.resLevel.textContent = r.difficulty.name;
-    els.resPieces.textContent = r.pieceCount + " keping";
+    els.resPieces.textContent = r.defeated
+      ? (r.joinedCount + "/" + r.pieceCount + " keping")
+      : (r.pieceCount + " keping");
     els.resTime.textContent = r.timedOut
       ? ("Habis (" + r.difficulty.mpLimitLabel + ")")
       : Game.formatTime(r.elapsedMs);
-    els.resTarget.textContent = r.timedOut
+    els.resTarget.textContent = (r.timedOut || app.mp.active)
       ? r.difficulty.mpLimitLabel
       : r.difficulty.targetLabel;
     els.resMoves.textContent = String(r.moves);
