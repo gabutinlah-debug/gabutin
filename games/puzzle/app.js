@@ -406,6 +406,15 @@
     return secs * 1000;
   }
 
+  function getSoloLimitMs() {
+    var secs = app.state && app.state.difficulty ? app.state.difficulty.targetSeconds : 180;
+    return secs * 1000;
+  }
+
+  function getActiveLimitMs() {
+    return app.mp.active ? getMpLimitMs() : getSoloLimitMs();
+  }
+
   function resetMpState(keepTab) {
     clearCountdownTimer();
     if (app.mp.unsubscribe) {
@@ -1573,38 +1582,26 @@
     var joined = Game.getJoinedPieceCount(app.state);
     els.hudProgress.textContent = joined + "/" + app.state.totalPieces;
 
-    if (app.mp.active) {
-      var limitMs = getMpLimitMs();
-      var elapsed = app.state.started ? app.state.elapsedMs : 0;
-      var remainingMs = Math.max(0, limitMs - elapsed);
-      var displayMs = Math.ceil(remainingMs / 1000) * 1000;
-      var mpTimeText = "⏱ " + Game.formatTime(displayMs);
-      els.hudTarget.textContent = app.state.difficulty.mpLimitLabel;
-      if (mpTimeText !== app.lastTimerText || app.state.completed) {
-        els.hudTimer.textContent = mpTimeText;
-        app.lastTimerText = mpTimeText;
-      }
-      var isUrgent = app.state.started && !app.state.completed && remainingMs > 15000 && remainingMs <= 30000;
-      var isCritical = app.state.started && !app.state.completed && remainingMs <= 15000;
-      els.timerWrap.classList.remove("is-over");
-      els.timerWrap.classList.add("is-countdown");
-      els.timerWrap.classList.toggle("is-urgent", isUrgent);
-      els.timerWrap.classList.toggle("is-critical", isCritical);
-      els.canvasWrap.classList.toggle("is-time-critical", isCritical);
-      return;
-    }
-
-    els.hudTarget.textContent = Game.formatTarget(app.state.difficulty.targetSeconds);
-    var timeText = Game.formatTime(app.state.elapsedMs);
+    var limitMs = getActiveLimitMs();
+    var elapsed = app.state.started ? app.state.elapsedMs : 0;
+    var remainingMs = Math.max(0, limitMs - elapsed);
+    var displayMs = Math.ceil(remainingMs / 1000) * 1000;
+    var timeText = "⏱ " + Game.formatTime(displayMs);
+    els.hudTarget.textContent = app.mp.active
+      ? app.state.difficulty.mpLimitLabel
+      : Game.formatTarget(app.state.difficulty.targetSeconds);
     if (timeText !== app.lastTimerText || app.state.completed) {
       els.hudTimer.textContent = timeText;
       app.lastTimerText = timeText;
     }
 
-    var isOver = app.state.elapsedMs > app.state.difficulty.targetSeconds * 1000;
-    els.timerWrap.classList.toggle("is-over", isOver);
-    els.timerWrap.classList.remove("is-countdown", "is-urgent", "is-critical");
-    els.canvasWrap.classList.remove("is-time-critical");
+    var isUrgent = app.state.started && !app.state.completed && remainingMs > 15000 && remainingMs <= 30000;
+    var isCritical = app.state.started && !app.state.completed && remainingMs <= 15000;
+    els.timerWrap.classList.remove("is-over");
+    els.timerWrap.classList.add("is-countdown");
+    els.timerWrap.classList.toggle("is-urgent", isUrgent);
+    els.timerWrap.classList.toggle("is-critical", isCritical);
+    els.canvasWrap.classList.toggle("is-time-critical", isCritical);
   }
 
   function startSessionWithSource(sourceCanvas, previewSrc, imageName, isCustom, imageId, opts) {
@@ -1912,6 +1909,10 @@
         }
       } else {
         app.state.elapsedMs = nowMs - app.timerStartMs;
+        if (app.state.elapsedMs >= getSoloLimitMs()) {
+          handleSoloTimeUp();
+          return;
+        }
       }
       updatePlayHud();
       keepLooping = true;
@@ -2174,6 +2175,31 @@
     }, CELEBRATE_MS);
   }
 
+  function handleSoloTimeUp() {
+    if (app.mp.active || !app.state || app.state.completed) return;
+    app.state.completed = true;
+    app.state.elapsedMs = getSoloLimitMs();
+    resetDrag();
+    updatePlayHud();
+    var joined = Game.getJoinedPieceCount(app.state);
+    app.lastResult = {
+      imageId: app.activeImageId,
+      imageName: app.activeImageName,
+      isCustom: app.isCustomActive,
+      previewSrc: app.activePreviewSrc,
+      difficulty: app.state.difficulty,
+      pieceCount: app.state.totalPieces,
+      joinedCount: joined,
+      elapsedMs: app.state.elapsedMs,
+      moves: app.state.moves,
+      targetHit: false,
+      timedOut: true,
+      isNewRecord: false,
+      best: null
+    };
+    showResultScreen();
+  }
+
   function handleMpTimeUp() {
     if (!app.mp.active || app.mp.timedOut || !app.state || app.state.completed) return;
     app.mp.timedOut = true;
@@ -2244,17 +2270,17 @@
     var r = app.lastResult;
     if (!r) return;
 
-    els.resultHeading.textContent = "Puzzle Utuh!";
+    els.resultHeading.textContent = (!app.mp.active && r.timedOut) ? "Waktu Habis!" : "Puzzle Utuh!";
     els.mpVerdictBanner.hidden = true;
     els.resultImage.src = r.previewSrc;
     els.resLevel.textContent = r.difficulty.name;
-    els.resPieces.textContent = r.defeated
+    els.resPieces.textContent = (r.defeated || r.timedOut)
       ? (r.joinedCount + "/" + r.pieceCount + " keping")
       : (r.pieceCount + " keping");
     els.resTime.textContent = r.timedOut
-      ? ("Habis (" + r.difficulty.mpLimitLabel + ")")
+      ? ("Habis (" + (app.mp.active ? r.difficulty.mpLimitLabel : r.difficulty.targetLabel) + ")")
       : Game.formatTime(r.elapsedMs);
-    els.resTarget.textContent = (r.timedOut || app.mp.active)
+    els.resTarget.textContent = app.mp.active
       ? r.difficulty.mpLimitLabel
       : r.difficulty.targetLabel;
     els.resMoves.textContent = String(r.moves);
@@ -2267,9 +2293,9 @@
       els.resBest.textContent = "-";
     }
 
-    els.resultTargetPill.textContent = r.targetHit
-      ? "Target tercapai!"
-      : "Target terlewati, tetap semangat!";
+    els.resultTargetPill.textContent = r.timedOut
+      ? "Waktu habis, coba lagi ya!"
+      : (r.targetHit ? "Target tercapai!" : "Target terlewati, tetap semangat!");
     els.resultTargetPill.classList.toggle("is-hit", r.targetHit);
     els.resultTargetPill.classList.toggle("is-miss", !r.targetHit);
 
@@ -2637,12 +2663,14 @@
       g.stroke();
 
       // Target status pill
-      var statusText = r.targetHit ? "Target tercapai!" : "Target terlewati, tetap semangat!";
+      var statusText = r.timedOut
+        ? "Waktu habis, coba lagi ya!"
+        : (r.targetHit ? "Target tercapai!" : "Target terlewati, tetap semangat!");
       var statusSize = fitFont(g, statusText, "600", "Fredoka", 36, cardW - 180);
       g.font = "600 " + statusSize + 'px "Fredoka", sans-serif';
       var pillW = Math.min(cardW - 110, g.measureText(statusText).width + 88);
       var pillY = slotY + slotSize + 44;
-      g.fillStyle = r.targetHit ? "#75D5C8" : "#FFD166";
+      g.fillStyle = r.timedOut ? "#FF6B8A" : (r.targetHit ? "#75D5C8" : "#FFD166");
       drawRoundedRect(g, W / 2 - pillW / 2, pillY, pillW, 74, 37);
       g.fill();
       g.lineWidth = 5;
@@ -2652,7 +2680,7 @@
       g.fillText(statusText, W / 2, pillY + 38);
 
       // Big finish time
-      var timeText = Game.formatTime(r.elapsedMs);
+      var timeText = r.timedOut ? "Waktu Habis" : Game.formatTime(r.elapsedMs);
       var timeSize = fitFont(g, timeText, "700", "Fredoka", 92, cardW - 120);
       g.font = "700 " + timeSize + 'px "Fredoka", sans-serif';
       g.fillStyle = "#FF6B8A";
@@ -2661,7 +2689,10 @@
       // 2x2 Stats Grid
       var stats = [
         { label: "Tingkat", val: r.difficulty.name },
-        { label: "Keping", val: r.pieceCount + " keping" },
+        {
+          label: "Keping",
+          val: r.timedOut ? (r.joinedCount + "/" + r.pieceCount + " keping") : (r.pieceCount + " keping")
+        },
         { label: "Target", val: r.difficulty.targetLabel },
         { label: "Langkah", val: r.moves + " langkah" }
       ];

@@ -23,6 +23,7 @@ const FRAMES = [
     id: "pejuang-skripsi",
     name: "Pejuang Skripsi",
     src: "frames/pejuang-skripsi.webp",
+    storyBg: "story-bg/pejuang-skripsi.webp",
   },
   {
     id: "tanggal-tua",
@@ -1066,11 +1067,37 @@ async function resolveStoryTheme(frameConfig) {
   }
 }
 
+async function loadOptionalStoryBg(frameConfig) {
+  if (!frameConfig || !frameConfig.storyBg) return null;
+  try {
+    return await loadImage(frameConfig.storyBg);
+  } catch (_) {
+    return null;
+  }
+}
+
+function drawImageCover(ctx, img, w, h) {
+  const imgW = img.naturalWidth || img.width || w;
+  const imgH = img.naturalHeight || img.height || h;
+  const scale = Math.max(w / imgW, h / imgH);
+  const drawW = imgW * scale;
+  const drawH = imgH * scale;
+  const dx = (w - drawW) / 2;
+  const dy = (h - drawH) / 2;
+  ctx.drawImage(img, dx, dy, drawW, drawH);
+}
+
 async function renderStoryCardBlob() {
   if (!state.stripBlob) return null;
 
   const frameConfig = FRAMES.find((f) => f.id === state.selectedFrameId) || FRAMES[0];
-  const [, theme] = await Promise.all([ensureFontsLoaded(), resolveStoryTheme(frameConfig)]);
+  const [, theme, customBgImg] = await Promise.all([
+    ensureFontsLoaded(),
+    resolveStoryTheme(frameConfig),
+    loadOptionalStoryBg(frameConfig),
+  ]);
+  const ink = (frameConfig && frameConfig.storyInk) || theme.ink;
+  const shadow = (frameConfig && frameConfig.storyShadow) || theme.shadow;
   const stripBitmapUrl = URL.createObjectURL(state.stripBlob);
   try {
     const stripImg = await new Promise((resolve, reject) => {
@@ -1085,73 +1112,77 @@ async function renderStoryCardBlob() {
     canvas.height = STORY.height;
     const ctx = canvas.getContext("2d");
 
-    // Gradient background derived from active frame palette
-    const bgGrad = ctx.createLinearGradient(0, 0, STORY.width, STORY.height);
-    bgGrad.addColorStop(0, theme.bgTop);
-    bgGrad.addColorStop(1, theme.bgBottom);
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, STORY.width, STORY.height);
+    if (customBgImg) {
+      drawImageCover(ctx, customBgImg, STORY.width, STORY.height);
+    } else {
+      // Gradient background derived from active frame palette
+      const bgGrad = ctx.createLinearGradient(0, 0, STORY.width, STORY.height);
+      bgGrad.addColorStop(0, theme.bgTop);
+      bgGrad.addColorStop(1, theme.bgBottom);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, STORY.width, STORY.height);
 
-    // Subtle radial glow behind center strip
-    const glowGrad = ctx.createRadialGradient(
-      STORY.width / 2,
-      STORY.height / 2,
-      120,
-      STORY.width / 2,
-      STORY.height / 2,
-      680
-    );
-    glowGrad.addColorStop(0, theme.glow);
-    glowGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = glowGrad;
-    ctx.fillRect(0, 0, STORY.width, STORY.height);
+      // Subtle radial glow behind center strip
+      const glowGrad = ctx.createRadialGradient(
+        STORY.width / 2,
+        STORY.height / 2,
+        120,
+        STORY.width / 2,
+        STORY.height / 2,
+        680
+      );
+      glowGrad.addColorStop(0, theme.glow);
+      glowGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = glowGrad;
+      ctx.fillRect(0, 0, STORY.width, STORY.height);
 
-    // Corner accent circles & decorative rings (kept outside strip safe area)
-    const accents = theme.accents || DEFAULT_STORY_THEME.accents;
-    const cornerDots = [
-      { x: 140, y: 210, r: 95, color: accents[0] },
-      { x: 935, y: 310, r: 72, color: accents[1] },
-      { x: 160, y: 1660, r: 82, color: accents[2] },
-      { x: 930, y: 1590, r: 96, color: accents[3] || accents[0] },
-    ];
-    cornerDots.forEach((dot) => {
-      ctx.fillStyle = dot.color;
+      // Corner accent circles & decorative rings (kept outside strip safe area)
+      const accents = theme.accents || DEFAULT_STORY_THEME.accents;
+      const cornerDots = [
+        { x: 140, y: 210, r: 95, color: accents[0] },
+        { x: 935, y: 310, r: 72, color: accents[1] },
+        { x: 160, y: 1660, r: 82, color: accents[2] },
+        { x: 930, y: 1590, r: 96, color: accents[3] || accents[0] },
+      ];
+      cornerDots.forEach((dot) => {
+        ctx.fillStyle = dot.color;
+        ctx.beginPath();
+        ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.save();
+      ctx.strokeStyle = ink;
+      ctx.globalAlpha = 0.14;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    ctx.save();
-    ctx.strokeStyle = theme.ink;
-    ctx.globalAlpha = 0.14;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(140, 210, 126, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(930, 1590, 128, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    const sideDots = [
-      { x: 120, y: 760, r: 22, color: accents[1] },
-      { x: 195, y: 1180, r: 16, color: accents[3] || accents[0] },
-      { x: 950, y: 840, r: 18, color: accents[2] },
-      { x: 895, y: 1240, r: 24, color: accents[0] },
-    ];
-    ctx.save();
-    ctx.globalAlpha = 0.65;
-    sideDots.forEach((dot) => {
-      ctx.fillStyle = dot.color;
+      ctx.arc(140, 210, 126, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.beginPath();
-      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.restore();
+      ctx.arc(930, 1590, 128, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      const sideDots = [
+        { x: 120, y: 760, r: 22, color: accents[1] },
+        { x: 195, y: 1180, r: 16, color: accents[3] || accents[0] },
+        { x: 950, y: 840, r: 18, color: accents[2] },
+        { x: 895, y: 1240, r: 24, color: accents[0] },
+      ];
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      sideDots.forEach((dot) => {
+        ctx.fillStyle = dot.color;
+        ctx.beginPath();
+        ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
 
     // Header "gabutin"
     ctx.font = '700 68px "Fredoka", sans-serif';
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("gabutin", STORY.width / 2, 130);
@@ -1163,19 +1194,19 @@ async function renderStoryCardBlob() {
     const sy = 230;
 
     ctx.save();
-    ctx.shadowColor = theme.shadow;
+    ctx.shadowColor = shadow;
     ctx.shadowBlur = 36;
     ctx.shadowOffsetY = 16;
     ctx.drawImage(stripImg, sx, sy, targetStripW, targetStripH);
     ctx.restore();
 
-    ctx.strokeStyle = theme.ink;
+    ctx.strokeStyle = ink;
     ctx.lineWidth = 6;
     ctx.strokeRect(sx, sy, targetStripW, targetStripH);
 
     // Footer URL
     ctx.font = '700 34px "Nunito", sans-serif';
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = ink;
     ctx.fillText(SITE_URL, STORY.width / 2, 1795);
 
     const blob = await canvasToPngBlob(canvas);
