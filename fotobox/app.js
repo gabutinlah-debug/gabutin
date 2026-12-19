@@ -132,6 +132,7 @@ const state = {
   stripBlob: null,
   previewUrl: null,
   frameCache: new Map(),
+  storyThemeCache: new Map(),
   online: {
     controller: null,
     roomSize: 2,
@@ -894,10 +895,182 @@ async function renderStrip() {
   }
 }
 
+const DEFAULT_STORY_THEME = {
+  bgTop: "#FFF6E9",
+  bgBottom: "#FFEBD2",
+  glow: "rgba(255, 209, 102, 0.16)",
+  accents: ["#FFD166", "#75D5C8", "#FF6B8A", "#8E9BFF"],
+  ink: "#302B35",
+  shadow: "rgba(48, 43, 53, 0.22)",
+};
+
+function clampUnit(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function rgbToHsl(r, g, b) {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case rn:
+        h = (gn - bn) / d + (gn < bn ? 6 : 0);
+        break;
+      case gn:
+        h = (bn - rn) / d + 2;
+        break;
+      default:
+        h = (rn - gn) / d + 4;
+        break;
+    }
+    h *= 60;
+  }
+
+  return { h, s, l };
+}
+
+function hslCss(h, s, l, alpha) {
+  const hue = ((Math.round(h) % 360) + 360) % 360;
+  const sat = Math.round(clampUnit(s, 0, 1) * 100);
+  const light = Math.round(clampUnit(l, 0, 1) * 100);
+  if (typeof alpha === "number") {
+    return `hsla(${hue}, ${sat}%, ${light}%, ${alpha})`;
+  }
+  return `hsl(${hue}, ${sat}%, ${light}%)`;
+}
+
+function colorDistance(a, b) {
+  const dr = a.r - b.r;
+  const dg = a.g - b.g;
+  const db = a.b - b.b;
+  return Math.sqrt(dr * dr + dg * dg + db * db);
+}
+
+function extractStoryThemeFromImage(frameImg, cacheKey) {
+  if (state.storyThemeCache.has(cacheKey)) {
+    return state.storyThemeCache.get(cacheKey);
+  }
+
+  const sampleW = 60;
+  const sampleH = 180;
+  const canvas = document.createElement("canvas");
+  canvas.width = sampleW;
+  canvas.height = sampleH;
+  let imageData;
+
+  try {
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(frameImg, 0, 0, sampleW, sampleH);
+    imageData = ctx.getImageData(0, 0, sampleW, sampleH).data;
+  } catch (_) {
+    return DEFAULT_STORY_THEME;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+
+  const buckets = new Map();
+  for (let i = 0; i < imageData.length; i += 4) {
+    const a = imageData[i + 3];
+    if (a < 200) continue;
+    const r = imageData[i];
+    const g = imageData[i + 1];
+    const b = imageData[i + 2];
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    let entry = buckets.get(key);
+    if (!entry) {
+      entry = { count: 0, rSum: 0, gSum: 0, bSum: 0 };
+      buckets.set(key, entry);
+    }
+    entry.count += 1;
+    entry.rSum += r;
+    entry.gSum += g;
+    entry.bSum += b;
+  }
+
+  const ranked = Array.from(buckets.values())
+    .map((entry) => {
+      const r = entry.rSum / entry.count;
+      const g = entry.gSum / entry.count;
+      const b = entry.bSum / entry.count;
+      const hsl = rgbToHsl(r, g, b);
+      return { count: entry.count, r, g, b, h: hsl.h, s: hsl.s, l: hsl.l };
+    })
+    .sort((a, b) => b.count - a.count);
+
+  if (ranked.length === 0) {
+    state.storyThemeCache.set(cacheKey, DEFAULT_STORY_THEME);
+    return DEFAULT_STORY_THEME;
+  }
+
+  const chromatic = ranked.filter((c) => c.s >= 0.18 && c.l >= 0.12 && c.l <= 0.9);
+  const c1 = chromatic[0] || ranked[0];
+  const isMono = c1.s < 0.12;
+
+  const c2 =
+    chromatic.find((c) => c !== c1 && colorDistance(c, c1) >= 70) ||
+    { h: c1.h + 32, s: isMono ? 0.16 : c1.s, l: c1.l };
+  const c3 =
+    chromatic.find(
+      (c) => c !== c1 && c !== c2 && colorDistance(c, c1) >= 70 && colorDistance(c, c2) >= 70
+    ) ||
+    { h: c1.h - 32, s: isMono ? 0.18 : c1.s, l: c1.l };
+
+  const bgSat1 = isMono ? 0.14 : clampUnit(c1.s, 0.3, 0.65);
+  const bgSat2 = isMono ? 0.16 : clampUnit(c2.s, 0.32, 0.68);
+  const accentSat = (base) => (isMono ? 0.18 : clampUnit(base.s, 0.55, 0.85));
+  const accentLight = (base, fallback) => (isMono ? fallback : clampUnit(base.l, 0.62, 0.74));
+
+  const theme = {
+    bgTop: hslCss(c1.h, bgSat1, 0.94),
+    bgBottom: hslCss(c2.h, bgSat2, 0.87),
+    glow: hslCss(c1.h, bgSat1, 0.62, 0.16),
+    accents: [
+      hslCss(c1.h, accentSat(c1), accentLight(c1, 0.7)),
+      hslCss(c2.h, accentSat(c2), accentLight(c2, 0.74)),
+      hslCss(c3.h, accentSat(c3), accentLight(c3, 0.68)),
+      hslCss(c1.h + 18, accentSat(c1), accentLight(c1, 0.76)),
+    ],
+    ink: hslCss(c1.h, isMono ? 0.08 : Math.min(c1.s, 0.42), 0.18),
+    shadow: hslCss(c1.h, isMono ? 0.1 : Math.min(c1.s, 0.45), 0.18, 0.24),
+  };
+
+  state.storyThemeCache.set(cacheKey, theme);
+  return theme;
+}
+
+async function resolveStoryTheme(frameConfig) {
+  if (frameConfig && frameConfig.storyTheme) {
+    return {
+      ...DEFAULT_STORY_THEME,
+      ...frameConfig.storyTheme,
+    };
+  }
+  if (!frameConfig || !frameConfig.src) {
+    return DEFAULT_STORY_THEME;
+  }
+  try {
+    const frameImg = await loadImage(frameConfig.src);
+    return extractStoryThemeFromImage(frameImg, frameConfig.src);
+  } catch (_) {
+    return DEFAULT_STORY_THEME;
+  }
+}
+
 async function renderStoryCardBlob() {
   if (!state.stripBlob) return null;
 
-  await ensureFontsLoaded();
+  const frameConfig = FRAMES.find((f) => f.id === state.selectedFrameId) || FRAMES[0];
+  const [, theme] = await Promise.all([ensureFontsLoaded(), resolveStoryTheme(frameConfig)]);
   const stripBitmapUrl = URL.createObjectURL(state.stripBlob);
   try {
     const stripImg = await new Promise((resolve, reject) => {
@@ -912,33 +1085,73 @@ async function renderStoryCardBlob() {
     canvas.height = STORY.height;
     const ctx = canvas.getContext("2d");
 
-    // Background & playful pastel accents
-    ctx.fillStyle = "#FFF6E9";
+    // Gradient background derived from active frame palette
+    const bgGrad = ctx.createLinearGradient(0, 0, STORY.width, STORY.height);
+    bgGrad.addColorStop(0, theme.bgTop);
+    bgGrad.addColorStop(1, theme.bgBottom);
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, STORY.width, STORY.height);
 
-    ctx.fillStyle = "#FFD166";
-    ctx.beginPath();
-    ctx.arc(140, 210, 95, 0, Math.PI * 2);
-    ctx.fill();
+    // Subtle radial glow behind center strip
+    const glowGrad = ctx.createRadialGradient(
+      STORY.width / 2,
+      STORY.height / 2,
+      120,
+      STORY.width / 2,
+      STORY.height / 2,
+      680
+    );
+    glowGrad.addColorStop(0, theme.glow);
+    glowGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(0, 0, STORY.width, STORY.height);
 
-    ctx.fillStyle = "#75D5C8";
-    ctx.beginPath();
-    ctx.arc(935, 310, 72, 0, Math.PI * 2);
-    ctx.fill();
+    // Corner accent circles & decorative rings (kept outside strip safe area)
+    const accents = theme.accents || DEFAULT_STORY_THEME.accents;
+    const cornerDots = [
+      { x: 140, y: 210, r: 95, color: accents[0] },
+      { x: 935, y: 310, r: 72, color: accents[1] },
+      { x: 160, y: 1660, r: 82, color: accents[2] },
+      { x: 930, y: 1590, r: 96, color: accents[3] || accents[0] },
+    ];
+    cornerDots.forEach((dot) => {
+      ctx.fillStyle = dot.color;
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
 
-    ctx.fillStyle = "#FF6B8A";
+    ctx.save();
+    ctx.strokeStyle = theme.ink;
+    ctx.globalAlpha = 0.14;
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(160, 1660, 82, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(140, 210, 126, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(930, 1590, 128, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
 
-    ctx.fillStyle = "#8E9BFF";
-    ctx.beginPath();
-    ctx.arc(930, 1590, 96, 0, Math.PI * 2);
-    ctx.fill();
+    const sideDots = [
+      { x: 120, y: 760, r: 22, color: accents[1] },
+      { x: 195, y: 1180, r: 16, color: accents[3] || accents[0] },
+      { x: 950, y: 840, r: 18, color: accents[2] },
+      { x: 895, y: 1240, r: 24, color: accents[0] },
+    ];
+    ctx.save();
+    ctx.globalAlpha = 0.65;
+    sideDots.forEach((dot) => {
+      ctx.fillStyle = dot.color;
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
 
     // Header "gabutin"
     ctx.font = '700 68px "Fredoka", sans-serif';
-    ctx.fillStyle = "#302B35";
+    ctx.fillStyle = theme.ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("gabutin", STORY.width / 2, 130);
@@ -950,19 +1163,19 @@ async function renderStoryCardBlob() {
     const sy = 230;
 
     ctx.save();
-    ctx.shadowColor = "rgba(48, 43, 53, 0.22)";
+    ctx.shadowColor = theme.shadow;
     ctx.shadowBlur = 36;
     ctx.shadowOffsetY = 16;
     ctx.drawImage(stripImg, sx, sy, targetStripW, targetStripH);
     ctx.restore();
 
-    ctx.strokeStyle = "#302B35";
+    ctx.strokeStyle = theme.ink;
     ctx.lineWidth = 6;
     ctx.strokeRect(sx, sy, targetStripW, targetStripH);
 
     // Footer URL
     ctx.font = '700 34px "Nunito", sans-serif';
-    ctx.fillStyle = "#302B35";
+    ctx.fillStyle = theme.ink;
     ctx.fillText(SITE_URL, STORY.width / 2, 1795);
 
     const blob = await canvasToPngBlob(canvas);
