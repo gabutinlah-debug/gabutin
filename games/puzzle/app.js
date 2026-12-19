@@ -258,7 +258,7 @@
         '<button type="button" class="img-card' + (customSel ? " is-selected" : "") + '"' +
         ' role="radio" aria-checked="' + (customSel ? "true" : "false") + '"' +
         ' data-image-id="custom">' +
-        '<span class="img-thumb" style="background-image:url(\'' + app.customPhoto.previewUrl + '\')"></span>' +
+        '<span class="img-thumb is-custom" style="background-image:url(\'' + app.customPhoto.previewUrl + '\')"></span>' +
         '<span class="img-card-meta">' +
         '<span class="img-card-title">Foto Kamu</span>' +
         '<span class="img-badge" aria-hidden="true">' + (customSel ? "✓" : "") + "</span>" +
@@ -277,13 +277,16 @@
       var bestHtml = best
         ? '<span class="level-best">Rekor ' + Game.formatTime(best.ms) + "</span>"
         : "";
+      var dims = (app.selectedImageId === "custom" && app.customPhoto)
+        ? Game.computeGridDims(d.id, app.customPhoto.width, app.customPhoto.height)
+        : { cols: d.gridSize, rows: d.gridSize };
 
       html +=
         '<button type="button" class="level-card' + (selected ? " is-selected" : "") + '"' +
         ' role="radio" aria-checked="' + (selected ? "true" : "false") + '"' +
         ' data-diff-id="' + d.id + '">' +
         '<span class="level-name">' + d.name + "</span>" +
-        '<span class="level-sub">' + d.gridSize + "×" + d.gridSize + " • " + d.targetLabel + "</span>" +
+        '<span class="level-sub">' + dims.cols + "×" + dims.rows + " • " + d.targetLabel + "</span>" +
         bestHtml +
         "</button>";
     }
@@ -298,18 +301,17 @@
     return BUILTIN_IMAGES[0];
   }
 
-  /* ---------------- Image Loading & EXIF-aware Square Crop ---------------- */
+  /* ---------------- Image Loading & EXIF-aware Full Ratio Scaling ---------------- */
 
-  function drawCenteredSquare(source, srcW, srcH, maxDim) {
-    var side = Math.min(srcW, srcH);
-    var sx = (srcW - side) / 2;
-    var sy = (srcH - side) / 2;
-    var outSize = Math.max(1, Math.min(maxDim, Math.round(side)));
+  function drawFullImageScaled(source, srcW, srcH, maxDim) {
+    var scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    var outW = Math.max(1, Math.round(srcW * scale));
+    var outH = Math.max(1, Math.round(srcH * scale));
     var c = document.createElement("canvas");
-    c.width = outSize;
-    c.height = outSize;
+    c.width = outW;
+    c.height = outH;
     var cctx = c.getContext("2d");
-    cctx.drawImage(source, sx, sy, side, side, 0, 0, outSize, outSize);
+    cctx.drawImage(source, 0, 0, srcW, srcH, 0, 0, outW, outH);
     return c;
   }
 
@@ -342,9 +344,9 @@
           if (!img.naturalWidth || !img.naturalHeight) {
             throw new Error("Dimensi gambar tidak valid.");
           }
-          var sq = drawCenteredSquare(img, img.naturalWidth, img.naturalHeight, MAX_IMAGE_DIM);
+          var scaled = drawFullImageScaled(img, img.naturalWidth, img.naturalHeight, MAX_IMAGE_DIM);
           URL.revokeObjectURL(url);
-          resolve(sq);
+          resolve(scaled);
         } catch (err) {
           URL.revokeObjectURL(url);
           reject(err);
@@ -372,7 +374,7 @@
             if (!bitmap.width || !bitmap.height) {
               throw new Error("Dimensi gambar tidak valid.");
             }
-            return drawCenteredSquare(bitmap, bitmap.width, bitmap.height, MAX_IMAGE_DIM);
+            return drawFullImageScaled(bitmap, bitmap.width, bitmap.height, MAX_IMAGE_DIM);
           } finally {
             if (bitmap && typeof bitmap.close === "function") {
               bitmap.close();
@@ -397,6 +399,8 @@
           resolve({
             canvas: sqCanvas,
             previewUrl: URL.createObjectURL(blob),
+            width: sqCanvas.width,
+            height: sqCanvas.height,
             name: "Foto Sendiri"
           });
         }, "image/jpeg", 0.9);
@@ -431,24 +435,48 @@
 
   /* ---------------- Layout & Piece Bitmaps ---------------- */
 
-  function computeLayout(width, height, gridSize) {
+  function computeLayout(width, height, cols, rows, imgW, imgH) {
     var pad = 10;
     var isLandscape = width >= height * 1.15;
-    // Keep full assembled puzzle comfortable with generous open tabletop space around pieces.
-    var puzzleSize = isLandscape
-      ? Math.floor(Math.min(width * 0.46, height * 0.66, 440))
-      : Math.floor(Math.min(width * 0.7, height * 0.44, 320));
-    puzzleSize = Math.max(140, puzzleSize);
+    var safeW = imgW && imgW > 0 ? imgW : 1;
+    var safeH = imgH && imgH > 0 ? imgH : 1;
+    var aspect = safeW / safeH;
+    var puzzleW, puzzleH;
 
-    var refSize = width >= 720 ? 96 : 72;
+    // Keep full assembled puzzle comfortable with generous open tabletop space around pieces.
+    if (Math.abs(aspect - 1) <= 0.01) {
+      var sq = isLandscape
+        ? Math.floor(Math.min(width * 0.46, height * 0.66, 440))
+        : Math.floor(Math.min(width * 0.7, height * 0.44, 320));
+      sq = Math.max(140, sq);
+      puzzleW = sq;
+      puzzleH = sq;
+    } else {
+      var maxW = isLandscape ? Math.min(width * 0.5, 480) : Math.min(width * 0.74, 340);
+      var maxH = isLandscape ? Math.min(height * 0.66, 440) : Math.min(height * 0.48, 340);
+      var fitScale = Math.min(maxW / safeW, maxH / safeH);
+      puzzleW = Math.max(100, Math.round(safeW * fitScale));
+      puzzleH = Math.max(100, Math.round(safeH * fitScale));
+    }
+
+    var cellW = puzzleW / cols;
+    var cellH = puzzleH / rows;
+    var refMax = width >= 720 ? 112 : 84;
     var refPad = width >= 720 ? 12 : 10;
+    var refScale = Math.min(refMax / safeW, refMax / safeH);
+    var refW = Math.max(36, Math.round(safeW * refScale));
+    var refH = Math.max(36, Math.round(safeH * refScale));
 
     return {
       width: width,
       height: height,
       isLandscape: isLandscape,
-      puzzleSize: puzzleSize,
-      cellSize: puzzleSize / gridSize,
+      puzzleW: puzzleW,
+      puzzleH: puzzleH,
+      puzzleSize: Math.max(puzzleW, puzzleH),
+      cellW: cellW,
+      cellH: cellH,
+      cellSize: Math.min(cellW, cellH),
       mat: {
         x: pad,
         y: pad,
@@ -458,8 +486,8 @@
       refExclude: {
         x: 0,
         y: 0,
-        w: refSize + refPad * 2 + 10,
-        h: refSize + refPad * 2 + 10
+        w: refW + refPad * 2 + 10,
+        h: refH + refPad * 2 + 10
       }
     };
   }
@@ -480,20 +508,24 @@
     clearPieceBitmaps();
     if (!app.sourceCanvas || !app.edgeMap || !app.layout || !app.state) return;
 
-    var grid = app.state.gridSize;
-    var cell = app.layout.cellSize;
+    var rows = app.state.rows;
+    var cols = app.state.cols;
+    var cellW = app.layout.cellW;
+    var cellH = app.layout.cellH;
     var bitmaps = new Array(app.state.totalPieces);
     var idx = 0;
 
-    for (var r = 0; r < grid; r++) {
-      for (var c = 0; c < grid; c++) {
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
         var edges = Shapes.getPieceEdges(app.edgeMap, r, c);
         bitmaps[idx] = Shapes.renderPieceCanvas(
           app.sourceCanvas,
-          grid,
+          cols,
+          rows,
           r,
           c,
-          cell,
+          cellW,
+          cellH,
           app.dpr,
           edges,
           false
@@ -511,7 +543,7 @@
     if (!app.edgesOnly || !app.state) return true;
     var size = groupSizes ? groupSizes[p.groupId] : (Game.isPieceInJoinedGroup(app.state, p) ? 2 : 1);
     if (size >= 2) return true;
-    return Game.isEdgePiece(p, app.state.gridSize);
+    return Game.isEdgePiece(p, app.state.rows, app.state.cols);
   }
 
   function hasUnjoinedEdgePieces() {
@@ -519,7 +551,7 @@
     var sizes = Game.getGroupSizes(app.state);
     for (var i = 0; i < app.state.pieces.length; i++) {
       var p = app.state.pieces[i];
-      if (sizes[p.groupId] === 1 && Game.isEdgePiece(p, app.state.gridSize)) return true;
+      if (sizes[p.groupId] === 1 && Game.isEdgePiece(p, app.state.rows, app.state.cols)) return true;
     }
     return false;
   }
@@ -576,14 +608,15 @@
     els.refModalImg.src = previewSrc;
 
     var diff = Game.getDifficulty(app.selectedDifficultyId);
-    app.state = Game.createGameState(diff.id);
-    app.edgeMap = Shapes.createEdgeMap(diff.gridSize);
+    var dims = Game.computeGridDims(diff.id, sourceCanvas.width, sourceCanvas.height);
+    app.state = Game.createGameState(diff.id, undefined, dims);
+    app.edgeMap = Shapes.createEdgeMap(dims.rows, dims.cols);
 
     showScreen("play");
     syncToolbarButtons();
 
     var size = resizeCanvasToContainer();
-    app.layout = computeLayout(size.width, size.height, diff.gridSize);
+    app.layout = computeLayout(size.width, size.height, dims.cols, dims.rows, sourceCanvas.width, sourceCanvas.height);
     rebuildPieceBitmaps();
     Game.scatterTrayPieces(app.state, app.layout);
     updatePlayHud();
@@ -638,7 +671,14 @@
       if (els.screenPlay.hidden || !app.state) return;
       var prevLayout = app.layout;
       var size = resizeCanvasToContainer();
-      app.layout = computeLayout(size.width, size.height, app.state.gridSize);
+      app.layout = computeLayout(
+        size.width,
+        size.height,
+        app.state.cols,
+        app.state.rows,
+        app.sourceCanvas ? app.sourceCanvas.width : 1,
+        app.sourceCanvas ? app.sourceCanvas.height : 1
+      );
       rebuildPieceBitmaps();
       Game.recomputePositionsOnResize(app.state, app.layout, prevLayout);
       markDirty();
@@ -658,8 +698,10 @@
     var dpr = app.dpr;
     var w = app.layout.width;
     var h = app.layout.height;
-    var puzzleSize = app.layout.puzzleSize;
-    var cell = app.layout.cellSize;
+    var puzzleW = app.layout.puzzleW;
+    var puzzleH = app.layout.puzzleH;
+    var cellW = app.layout.cellW;
+    var cellH = app.layout.cellH;
 
     // Freeform tabletop mat: zero board box, zero grid lines.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -683,7 +725,7 @@
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(pulse, pulse);
-        drawRoundedRect(ctx, -puzzleSize / 2, -puzzleSize / 2, puzzleSize, puzzleSize, 12);
+        drawRoundedRect(ctx, -puzzleW / 2, -puzzleH / 2, puzzleW, puzzleH, 12);
         ctx.shadowColor = "rgba(48, 43, 53, 0.22)";
         ctx.shadowBlur = 24;
         ctx.shadowOffsetY = 8;
@@ -691,9 +733,9 @@
         ctx.fill();
         ctx.shadowColor = "transparent";
         ctx.clip();
-        ctx.drawImage(app.sourceCanvas, -puzzleSize / 2, -puzzleSize / 2, puzzleSize, puzzleSize);
+        ctx.drawImage(app.sourceCanvas, -puzzleW / 2, -puzzleH / 2, puzzleW, puzzleH);
         ctx.restore();
-        drawCelebrationSparkles(cElapsed, { x: cx - puzzleSize / 2, y: cy - puzzleSize / 2, size: puzzleSize });
+        drawCelebrationSparkles(cElapsed, { x: cx - puzzleW / 2, y: cy - puzzleH / 2, w: puzzleW, h: puzzleH });
         return hasActiveAnim;
       }
 
@@ -707,16 +749,21 @@
         var pieceDone = allPieces[cp];
         var bmpDone = app.pieceBitmaps[pieceDone.id];
         if (!bmpDone) continue;
-        var halfDone = bmpDone.totalSize / 2;
-        ctx.drawImage(bmpDone.canvas, pieceDone.x - halfDone, pieceDone.y - halfDone, bmpDone.totalSize, bmpDone.totalSize);
+        ctx.drawImage(
+          bmpDone.canvas,
+          pieceDone.x - bmpDone.totalW / 2,
+          pieceDone.y - bmpDone.totalH / 2,
+          bmpDone.totalW,
+          bmpDone.totalH
+        );
       }
       ctx.restore();
 
       ctx.save();
       ctx.globalAlpha = 1 - outlineFade;
-      ctx.drawImage(app.sourceCanvas, cx - puzzleSize / 2, cy - puzzleSize / 2, puzzleSize, puzzleSize);
+      ctx.drawImage(app.sourceCanvas, cx - puzzleW / 2, cy - puzzleH / 2, puzzleW, puzzleH);
       ctx.restore();
-      drawCelebrationSparkles(cElapsed, { x: cx - puzzleSize / 2, y: cy - puzzleSize / 2, size: puzzleSize });
+      drawCelebrationSparkles(cElapsed, { x: cx - puzzleW / 2, y: cy - puzzleH / 2, w: puzzleW, h: puzzleH });
       return true;
     }
 
@@ -760,8 +807,7 @@
         ctx.shadowOffsetY = 3;
       }
 
-      var half = bmp.totalSize / 2;
-      ctx.drawImage(bmp.canvas, -half, -half, bmp.totalSize, bmp.totalSize);
+      ctx.drawImage(bmp.canvas, -bmp.totalW / 2, -bmp.totalH / 2, bmp.totalW, bmp.totalH);
       ctx.restore();
 
       // Subtle mint pulse right after snapping to a neighbor.
@@ -771,7 +817,7 @@
         ctx.translate(drawX, drawY);
         ctx.strokeStyle = "rgba(117, 213, 200, " + (1 - gt) * 0.85 + ")";
         ctx.lineWidth = 3.5;
-        ctx.strokeRect(-cell * 0.48, -cell * 0.48, cell * 0.96, cell * 0.96);
+        ctx.strokeRect(-cellW * 0.48, -cellH * 0.48, cellW * 0.96, cellH * 0.96);
         ctx.restore();
         hasActiveAnim = true;
       }
@@ -784,14 +830,15 @@
     var colors = ["#FF6B8A", "#FFD166", "#75D5C8", "#8E9BFF"];
     var progress = Math.min(1, elapsed / CELEBRATE_MS);
     var alpha = 1 - Math.pow(progress, 2);
-    var cx = board.x + board.size / 2;
-    var cy = board.y + board.size / 2;
+    var cx = board.x + board.w / 2;
+    var cy = board.y + board.h / 2;
+    var baseSize = Math.max(board.w, board.h);
 
     ctx.save();
     ctx.globalAlpha = alpha;
     for (var i = 0; i < 16; i++) {
       var angle = (i / 16) * Math.PI * 2;
-      var dist = board.size * (0.28 + progress * 0.34);
+      var dist = baseSize * (0.28 + progress * 0.34);
       var sx = cx + Math.cos(angle) * dist;
       var sy = cy + Math.sin(angle) * dist;
       ctx.fillStyle = colors[i % colors.length];
@@ -863,10 +910,9 @@
       var p = candidates[j];
       var bmp = app.pieceBitmaps[p.id];
       if (!bmp) continue;
-      var half = bmp.totalSize / 2;
-      var lx = px - (p.x - half);
-      var ly = py - (p.y - half);
-      if (lx >= 0 && ly >= 0 && lx <= bmp.totalSize && ly <= bmp.totalSize) {
+      var lx = px - (p.x - bmp.totalW / 2);
+      var ly = py - (p.y - bmp.totalH / 2);
+      if (lx >= 0 && ly >= 0 && lx <= bmp.totalW && ly <= bmp.totalH) {
         if (ctx.isPointInPath(bmp.path, lx, ly)) {
           ctx.restore();
           return p;
@@ -880,10 +926,9 @@
       var p2 = candidates[k];
       var bmp2 = app.pieceBitmaps[p2.id];
       if (!bmp2) continue;
-      var half2 = bmp2.totalSize / 2;
-      var lx2 = px - (p2.x - half2);
-      var ly2 = py - (p2.y - half2);
-      if (lx2 >= -10 && ly2 >= -10 && lx2 <= bmp2.totalSize + 10 && ly2 <= bmp2.totalSize + 10) {
+      var lx2 = px - (p2.x - bmp2.totalW / 2);
+      var ly2 = py - (p2.y - bmp2.totalH / 2);
+      if (lx2 >= -10 && ly2 >= -10 && lx2 <= bmp2.totalW + 10 && ly2 <= bmp2.totalH + 10) {
         if (ctx.isPointInStroke(bmp2.path, lx2, ly2)) {
           ctx.restore();
           return p2;
@@ -981,7 +1026,7 @@
       app.state.elapsedMs = Math.max(0, nowMs - app.timerStartMs);
     }
     updatePlayHud();
-    var bounds = Game.getGroupBounds(app.state.pieces, app.layout.cellSize);
+    var bounds = Game.getGroupBounds(app.state.pieces, app.layout.cellW, app.layout.cellH);
     app.completeFrom = { cx: bounds.cx, cy: bounds.cy };
     app.celebrating = true;
     app.completeStartMs = nowMs;
@@ -1001,6 +1046,7 @@
       isCustom: app.isCustomActive,
       previewSrc: app.activePreviewSrc,
       difficulty: app.state.difficulty,
+      pieceCount: app.state.totalPieces,
       elapsedMs: app.state.elapsedMs,
       moves: app.state.moves,
       targetHit: targetHit,
@@ -1020,7 +1066,7 @@
 
     els.resultImage.src = r.previewSrc;
     els.resLevel.textContent = r.difficulty.name;
-    els.resPieces.textContent = r.difficulty.pieceCount + " keping";
+    els.resPieces.textContent = r.pieceCount + " keping";
     els.resTime.textContent = Game.formatTime(r.elapsedMs);
     els.resTarget.textContent = r.difficulty.targetLabel;
     els.resMoves.textContent = String(r.moves);
@@ -1140,18 +1186,25 @@
       g.fillStyle = "#302B35";
       g.fillText("Gabutin Puzzle", W / 2, cardY + 178);
 
-      // Completed square artwork without distortion
-      var imgSize = 780;
-      var imgX = (W - imgSize) / 2;
-      var imgY = cardY + 240;
+      // Completed artwork fitted cleanly inside 780x780 slot without distortion or cropping
+      var slotSize = 780;
+      var slotX = (W - slotSize) / 2;
+      var slotY = cardY + 240;
+      var srcW = app.sourceCanvas.width || 1;
+      var srcH = app.sourceCanvas.height || 1;
+      var artScale = Math.min(slotSize / srcW, slotSize / srcH);
+      var drawW = Math.round(srcW * artScale);
+      var drawH = Math.round(srcH * artScale);
+      var imgX = Math.round(slotX + (slotSize - drawW) / 2);
+      var imgY = Math.round(slotY + (slotSize - drawH) / 2);
       g.save();
-      drawRoundedRect(g, imgX, imgY, imgSize, imgSize, 34);
+      drawRoundedRect(g, imgX, imgY, drawW, drawH, 34);
       g.clip();
-      g.drawImage(app.sourceCanvas, imgX, imgY, imgSize, imgSize);
+      g.drawImage(app.sourceCanvas, imgX, imgY, drawW, drawH);
       g.restore();
       g.lineWidth = 8;
       g.strokeStyle = "#302B35";
-      drawRoundedRect(g, imgX, imgY, imgSize, imgSize, 34);
+      drawRoundedRect(g, imgX, imgY, drawW, drawH, 34);
       g.stroke();
 
       // Target status pill
@@ -1159,7 +1212,7 @@
       var statusSize = fitFont(g, statusText, "600", "Fredoka", 36, cardW - 180);
       g.font = "600 " + statusSize + 'px "Fredoka", sans-serif';
       var pillW = Math.min(cardW - 110, g.measureText(statusText).width + 88);
-      var pillY = imgY + imgSize + 44;
+      var pillY = slotY + slotSize + 44;
       g.fillStyle = r.targetHit ? "#75D5C8" : "#FFD166";
       drawRoundedRect(g, W / 2 - pillW / 2, pillY, pillW, 74, 37);
       g.fill();
@@ -1179,7 +1232,7 @@
       // 2x2 Stats Grid
       var stats = [
         { label: "Tingkat", val: r.difficulty.name },
-        { label: "Keping", val: r.difficulty.pieceCount + " keping" },
+        { label: "Keping", val: r.pieceCount + " keping" },
         { label: "Target", val: r.difficulty.targetLabel },
         { label: "Langkah", val: r.moves + " langkah" }
       ];

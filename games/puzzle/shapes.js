@@ -29,7 +29,10 @@
   }
 
   // Build every interior edge once so adjacent pieces always share the exact reverse curve.
-  function createEdgeMap(gridSize, seed) {
+  function createEdgeMap(rows, cols, seed) {
+    if (cols === undefined || cols === null) {
+      cols = rows;
+    }
     var actualSeed = seed === undefined || seed === null
       ? (Math.floor(Math.random() * 0xffffffff) >>> 0)
       : (seed >>> 0);
@@ -38,21 +41,28 @@
     var vertical = [];
     var r, c;
 
-    for (r = 0; r <= gridSize; r++) {
+    for (r = 0; r <= rows; r++) {
       horizontal[r] = [];
-      for (c = 0; c < gridSize; c++) {
-        horizontal[r][c] = (r === 0 || r === gridSize) ? null : makeEdgeSpec(rng);
+      for (c = 0; c < cols; c++) {
+        horizontal[r][c] = (r === 0 || r === rows) ? null : makeEdgeSpec(rng);
       }
     }
 
-    for (r = 0; r < gridSize; r++) {
+    for (r = 0; r < rows; r++) {
       vertical[r] = [];
-      for (c = 0; c <= gridSize; c++) {
-        vertical[r][c] = (c === 0 || c === gridSize) ? null : makeEdgeSpec(rng);
+      for (c = 0; c <= cols; c++) {
+        vertical[r][c] = (c === 0 || c === cols) ? null : makeEdgeSpec(rng);
       }
     }
 
-    return { seed: actualSeed, gridSize: gridSize, horizontal: horizontal, vertical: vertical };
+    return {
+      seed: actualSeed,
+      rows: rows,
+      cols: cols,
+      gridSize: Math.max(rows, cols),
+      horizontal: horizontal,
+      vertical: vertical
+    };
   }
 
   function getPieceEdges(edgeMap, row, col) {
@@ -138,58 +148,62 @@
     }
   }
 
-  function getPiecePad(cellSize) {
-    return Math.ceil(cellSize * PAD_RATIO);
+  function getPiecePad(cellW, cellH) {
+    var h = cellH === undefined ? cellW : cellH;
+    return Math.ceil(Math.min(cellW, h) * PAD_RATIO);
   }
 
-  // Returns a Path2D in local piece coordinates where the cell occupies [pad, pad + cellSize].
-  function buildPiecePath(cellSize, edges, pad) {
+  // Returns a Path2D in local piece coordinates where the cell occupies [pad..pad+cellW, pad..pad+cellH].
+  function buildPiecePath(cellW, cellH, edges, pad) {
     var path = new Path2D();
-    var p = pad === undefined ? getPiecePad(cellSize) : pad;
-    var s = cellSize;
+    var h = cellH;
+    var tabS = Math.min(cellW, h);
+    var p = pad === undefined ? getPiecePad(cellW, h) : pad;
 
     path.moveTo(p, p);
     // Top edge: canonical left->right, normal points up (-y).
     traceEdge(path, edges.top, function (t, n) {
-      return [p + t * s, p - n * s];
+      return [p + t * cellW, p - n * tabS];
     }, false);
     // Right edge: canonical top->bottom, normal points right (+x).
     traceEdge(path, edges.right, function (t, n) {
-      return [p + s + n * s, p + t * s];
+      return [p + cellW + n * tabS, p + t * h];
     }, false);
     // Bottom edge: reversed canonical right->left, normal stays up (-y).
     traceEdge(path, edges.bottom, function (t, n) {
-      return [p + t * s, p + s - n * s];
+      return [p + t * cellW, p + h - n * tabS];
     }, true);
     // Left edge: reversed canonical bottom->top, normal stays right (+x).
     traceEdge(path, edges.left, function (t, n) {
-      return [p + n * s, p + t * s];
+      return [p + n * tabS, p + t * h];
     }, true);
     path.closePath();
     return path;
   }
 
-  function renderPieceCanvas(sourceImage, gridSize, row, col, cellSize, dpr, edges, strokeOnly) {
-    var pad = getPiecePad(cellSize);
-    var totalCss = cellSize + pad * 2;
+  function renderPieceCanvas(sourceImage, cols, rows, row, col, cellW, cellH, dpr, edges, strokeOnly) {
+    var pad = getPiecePad(cellW, cellH);
+    var totalW = cellW + pad * 2;
+    var totalH = cellH + pad * 2;
     var canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(totalCss * dpr));
-    canvas.height = Math.max(1, Math.round(totalCss * dpr));
+    canvas.width = Math.max(1, Math.round(totalW * dpr));
+    canvas.height = Math.max(1, Math.round(totalH * dpr));
 
     var ctx = canvas.getContext("2d");
     ctx.scale(dpr, dpr);
 
-    var path = buildPiecePath(cellSize, edges, pad);
-    var boardSize = cellSize * gridSize;
+    var path = buildPiecePath(cellW, cellH, edges, pad);
+    var boardW = cellW * cols;
+    var boardH = cellH * rows;
 
     ctx.save();
     ctx.clip(path);
     ctx.drawImage(
       sourceImage,
-      pad - col * cellSize,
-      pad - row * cellSize,
-      boardSize,
-      boardSize
+      pad - col * cellW,
+      pad - row * cellH,
+      boardW,
+      boardH
     );
     ctx.restore();
 
@@ -215,7 +229,9 @@
       canvas: canvas,
       path: path,
       pad: pad,
-      totalSize: totalCss
+      totalW: totalW,
+      totalH: totalH,
+      totalSize: Math.max(totalW, totalH)
     };
   }
 

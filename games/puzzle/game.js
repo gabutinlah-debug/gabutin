@@ -37,12 +37,13 @@
     [0, 1]
   ];
 
-  function isEdgePiece(piece, gridSize) {
+  function isEdgePiece(piece, rows, cols) {
+    var cCount = cols === undefined ? rows : cols;
     return (
       piece.row === 0 ||
-      piece.row === gridSize - 1 ||
+      piece.row === rows - 1 ||
       piece.col === 0 ||
-      piece.col === gridSize - 1
+      piece.col === cCount - 1
     );
   }
 
@@ -51,6 +52,42 @@
       if (DIFFICULTIES[i].id === id) return DIFFICULTIES[i];
     }
     return DIFFICULTIES[0];
+  }
+
+  function computeGridDims(difficultyId, imgWidth, imgHeight) {
+    var diff = getDifficulty(difficultyId);
+    var target = diff.pieceCount;
+    if (!imgWidth || !imgHeight) {
+      return { cols: diff.gridSize, rows: diff.gridSize };
+    }
+    var aspect = imgWidth / imgHeight;
+    if (Math.abs(aspect - 1) <= 0.08) {
+      return { cols: diff.gridSize, rows: diff.gridSize };
+    }
+
+    var minCount = Math.max(4, Math.floor(target * 0.6));
+    var maxCount = Math.ceil(target * 1.45);
+    var maxDim = Math.min(10, Math.max(diff.gridSize + 4, 8));
+    var bestCols = diff.gridSize;
+    var bestRows = diff.gridSize;
+    var bestScore = Infinity;
+
+    for (var r = 2; r <= maxDim; r++) {
+      for (var c = 2; c <= maxDim; c++) {
+        var count = c * r;
+        if (count < minCount || count > maxCount) continue;
+        var ratioErr = Math.abs(Math.log((aspect * r) / c));
+        var countErr = Math.abs(count - target) / target;
+        var score = ratioErr * 1.6 + countErr * 1.4;
+        if (score < bestScore) {
+          bestScore = score;
+          bestCols = c;
+          bestRows = r;
+        }
+      }
+    }
+
+    return { cols: bestCols, rows: bestRows };
   }
 
   function createRng(seed) {
@@ -80,16 +117,18 @@
     return arr;
   }
 
-  function createGameState(difficultyId, seed) {
+  function createGameState(difficultyId, seed, gridDims) {
     var diff = getDifficulty(difficultyId);
+    var cols = (gridDims && gridDims.cols) || diff.gridSize;
+    var rows = (gridDims && gridDims.rows) || diff.gridSize;
     var actualSeed = seed === undefined || seed === null
       ? (Math.floor(Math.random() * 0xffffffff) >>> 0)
       : (seed >>> 0);
     var pieces = [];
     var idx = 0;
 
-    for (var r = 0; r < diff.gridSize; r++) {
-      for (var c = 0; c < diff.gridSize; c++) {
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
         pieces.push({
           id: idx,
           row: r,
@@ -109,8 +148,10 @@
 
     return {
       difficulty: diff,
-      gridSize: diff.gridSize,
-      totalPieces: diff.pieceCount,
+      cols: cols,
+      rows: rows,
+      gridSize: Math.max(cols, rows),
+      totalPieces: cols * rows,
       seed: actualSeed,
       pieces: pieces,
       moves: 0,
@@ -122,8 +163,8 @@
   }
 
   function getPieceAt(state, row, col) {
-    if (row < 0 || col < 0 || row >= state.gridSize || col >= state.gridSize) return null;
-    return state.pieces[row * state.gridSize + col];
+    if (row < 0 || col < 0 || row >= state.rows || col >= state.cols) return null;
+    return state.pieces[row * state.cols + col];
   }
 
   function getGroupPieces(state, groupId) {
@@ -167,18 +208,20 @@
     return false;
   }
 
-  function getGroupBounds(pieces, cellSize) {
-    var half = cellSize * 0.5;
+  function getGroupBounds(pieces, cellW, cellH) {
+    var h = cellH === undefined ? cellW : cellH;
+    var halfW = cellW * 0.5;
+    var halfH = h * 0.5;
     var minX = Infinity;
     var maxX = -Infinity;
     var minY = Infinity;
     var maxY = -Infinity;
     for (var i = 0; i < pieces.length; i++) {
       var p = pieces[i];
-      if (p.x - half < minX) minX = p.x - half;
-      if (p.x + half > maxX) maxX = p.x + half;
-      if (p.y - half < minY) minY = p.y - half;
-      if (p.y + half > maxY) maxY = p.y + half;
+      if (p.x - halfW < minX) minX = p.x - halfW;
+      if (p.x + halfW > maxX) maxX = p.x + halfW;
+      if (p.y - halfH < minY) minY = p.y - halfH;
+      if (p.y + halfH > maxY) maxY = p.y + halfH;
     }
     return {
       minX: minX,
@@ -201,7 +244,9 @@
     var pieces = getGroupPieces(state, groupId);
     if (!pieces.length) return;
     var pad = 8;
-    var bounds = getGroupBounds(pieces, layout.cellSize);
+    var cellW = layout.cellW || layout.cellSize;
+    var cellH = layout.cellH || layout.cellSize;
+    var bounds = getGroupBounds(pieces, cellW, cellH);
     var dx = 0;
     var dy = 0;
 
@@ -253,8 +298,9 @@
 
   // Piece-to-piece & group-to-group snap with chain-merge support.
   function trySnapGroup(state, groupId, layout, nowMs) {
-    var cell = layout.cellSize;
-    var threshold = cell * SNAP_RATIO;
+    var cellW = layout.cellW || layout.cellSize;
+    var cellH = layout.cellH || layout.cellSize;
+    var threshold = Math.min(cellW, cellH) * SNAP_RATIO;
     var currentGid = groupId;
     var mergedAny = false;
     var safety = state.totalPieces;
@@ -272,8 +318,8 @@
           var neighbor = getPieceAt(state, p.row + dr, p.col + dc);
           if (!neighbor || neighbor.groupId === currentGid) continue;
 
-          var targetX = neighbor.x - dc * cell;
-          var targetY = neighbor.y - dr * cell;
+          var targetX = neighbor.x - dc * cellW;
+          var targetY = neighbor.y - dr * cellH;
           var dist = Math.hypot(p.x - targetX, p.y - targetY);
           if (dist <= threshold && dist < bestDist) {
             bestDist = dist;
@@ -357,7 +403,7 @@
     for (i = 0; i < state.pieces.length; i++) {
       var p = state.pieces[i];
       if (sizes[p.groupId] > 1) continue;
-      if (edgesOnly && !isEdgePiece(p, state.gridSize)) continue;
+      if (edgesOnly && !isEdgePiece(p, state.rows, state.cols)) continue;
       singletons.push(p);
     }
     if (!singletons.length) return;
@@ -365,9 +411,10 @@
     shuffleArray(singletons, rng);
 
     var mat = layout.mat || { x: 10, y: 10, w: layout.width - 20, h: layout.height - 20 };
-    var cell = layout.cellSize;
-    var padX = Math.min(mat.w * 0.4, cell * 0.72);
-    var padY = Math.min(mat.h * 0.4, cell * 0.72);
+    var cellW = layout.cellW || layout.cellSize;
+    var cellH = layout.cellH || layout.cellSize;
+    var padX = Math.min(mat.w * 0.4, cellW * 0.72);
+    var padY = Math.min(mat.h * 0.4, cellH * 0.72);
     var minX = mat.x + padX;
     var maxX = mat.x + mat.w - padX;
     var minY = mat.y + padY;
@@ -404,7 +451,7 @@
     shuffleArray(slots, rng);
     var slotW = usableW / cols;
     var slotH = usableH / rows;
-    var minDist = cell * (1 - MIN_VISIBLE_RATIO) * 0.9;
+    var minDist = Math.min(cellW, cellH) * (1 - MIN_VISIBLE_RATIO) * 0.9;
     var placed = [];
 
     for (i = 0; i < count; i++) {
@@ -450,7 +497,8 @@
       groups[p.groupId].push(p);
     }
 
-    var cell = layout.cellSize;
+    var cellW = layout.cellW || layout.cellSize;
+    var cellH = layout.cellH || layout.cellSize;
     for (var gid in groups) {
       var members = groups[gid];
       // Use normalized center of the group to reposition smoothly inside the new viewport.
@@ -474,8 +522,8 @@
 
       for (i = 0; i < members.length; i++) {
         p = members[i];
-        p.x = centerX + (p.col - avgCol) * cell;
-        p.y = centerY + (p.row - avgRow) * cell;
+        p.x = centerX + (p.col - avgCol) * cellW;
+        p.y = centerY + (p.row - avgRow) * cellH;
         p.snapAnim = null;
       }
       clampGroupInsideLayout(state, Number(gid), layout);
@@ -512,6 +560,7 @@
     MIN_VISIBLE_RATIO: MIN_VISIBLE_RATIO,
     isEdgePiece: isEdgePiece,
     getDifficulty: getDifficulty,
+    computeGridDims: computeGridDims,
     createGameState: createGameState,
     getPieceAt: getPieceAt,
     getGroupPieces: getGroupPieces,
