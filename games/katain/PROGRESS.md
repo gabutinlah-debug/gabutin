@@ -49,6 +49,11 @@
 ## Belum
 - (Tidak ada — seluruh tahap kode selesai; tinggal setup Firebase pemilik proyek bila ingin mengaktifkan nomor penyelesai.)
 
+## Pembaruan Terakhir
+- [x] Menghapus duplikat `games/fonts/` dan `games/katain/fonts/`; `@font-face` di `games/index.html` (`../fotobox/fonts/`) dan `games/katain/style.css` (`../../fotobox/fonts/`) kini berbagi cache bersama dari `fotobox/fonts/`.
+- [x] Meredesain Kartu Story 1080×1920 (`🎉 SELAMAT!`, kotak urutan penyelesaian `#1.247` / `Penakluk ke-1.247!`, dua kotak ringkasan `X/6 Percobaan` & `#025 Katain hari ini`, label `Hasil tebakanmu` + petak anti-spoiler + `gabutin.pages.dev`).
+- [x] Mengganti teks fallback `"Firebase belum diisi..."` menjadi pesan ramah non-teknis `"Nomor penyelesai belum tersedia saat ini — kamu tetap bisa bagikan hasil!"`.
+
 ## Keputusan Penting
 - Acuan desain tunggal: `games/pazelin/DESIGN.md` (Fredoka & Nunito lokal, palet pink/yellow/mint/blue/cream/dark).
 - `HARI_PERTAMA = "2026-12-19"` (tanggal hari ini WIB), `VALIDASI_KAMUS = false`.

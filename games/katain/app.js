@@ -446,7 +446,7 @@ const SITE_URL = "gabutin.pages.dev";
           simpanState();
           renderKotakKlaim();
         } else if (res && res.reason === "unconfigured") {
-          renderKotakKlaim("Firebase belum diisi — kamu tetap bisa bagikan hasil!");
+          renderKotakKlaim("Nomor penyelesai belum tersedia saat ini — kamu tetap bisa bagikan hasil!");
         } else {
           renderKotakKlaim("Gagal mengambil nomor (cek koneksi atau coba lagi).");
         }
@@ -566,6 +566,16 @@ const SITE_URL = "gabutin.pages.dev";
     });
   }
 
+  function formatRibuan(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+
+  function formatNomorHari(n) {
+    var s = String(n);
+    while (s.length < 3) s = "0" + s;
+    return "#" + s;
+  }
+
   // Kartu Story 1080x1920 PNG via Canvas toBlob (tanpa huruf — anti-spoiler).
   function buatBlobKartuStory() {
     return muatFontKartu().then(function () {
@@ -590,13 +600,13 @@ const SITE_URL = "gabutin.pages.dev";
 
       // Kartu utama
       var cardX = 96;
-      var cardY = 210;
+      var cardY = 110;
       var cardW = W - 192;
-      var cardH = 1480;
+      var cardH = 1700;
 
       // Bayangan kuning
       g.fillStyle = "#FFD166";
-      gambarKotakBulat(g, cardX, cardY + 26, cardW, cardH, 52);
+      gambarKotakBulat(g, cardX, cardY + 24, cardW, cardH, 52);
       g.fill();
 
       g.fillStyle = "#FFFFFF";
@@ -608,11 +618,11 @@ const SITE_URL = "gabutin.pages.dev";
 
       // Pill brand "gabutin"
       var pillW = 240;
-      var pillH = 74;
+      var pillH = 68;
       var pillX = (W - pillW) / 2;
-      var pillY = cardY + 76;
+      var pillY = cardY + 52;
       g.fillStyle = "#FFD166";
-      gambarKotakBulat(g, pillX, pillY, pillW, pillH, 37);
+      gambarKotakBulat(g, pillX, pillY, pillW, pillH, 34);
       g.fill();
       g.lineWidth = 6;
       g.strokeStyle = "#302B35";
@@ -621,48 +631,113 @@ const SITE_URL = "gabutin.pages.dev";
       g.fillStyle = "#302B35";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.font = '700 40px "Fredoka", sans-serif';
+      g.font = '700 38px "Fredoka", sans-serif';
       g.fillText("gabutin", W / 2, pillY + pillH / 2 + 1);
 
-      // Judul Katain #N
-      var judul = "Katain #" + infoHarian.nomorHari;
-      var judulPx = sesuaikanUkuranFont(g, judul, "700", "Fredoka", 92, cardW - 100);
+      var isMenang = state.status === "menang";
+      var hasUrutan = isMenang && state.urutan !== null;
+
+      // Judul utama & subjudul
+      var judul = isMenang ? "🎉 SELAMAT!" : "YAH, HAMPIR KENA!";
+      var judulPx = sesuaikanUkuranFont(g, judul, "700", "Fredoka", 78, cardW - 100);
       g.font = "700 " + judulPx + 'px "Fredoka", sans-serif';
       g.fillStyle = "#302B35";
-      g.fillText(judul, W / 2, cardY + 250);
+      g.fillText(judul, W / 2, cardY + 190);
 
-      // Skor X/6
-      var skor = state.status === "menang" ? state.tebakan.length + "/6" : "X/6";
-      g.font = '700 58px "Fredoka", sans-serif';
-      g.fillStyle = state.status === "menang" ? "#302B35" : "#FF6B8A";
-      g.fillText(skor, W / 2, cardY + 340);
+      var sub = isMenang
+        ? "Kamu berhasil menaklukkan kata hari ini."
+        : "Coba lagi di kata berikutnya ya.";
+      var subPx = sesuaikanUkuranFont(g, sub, "600", "Nunito", 34, cardW - 110);
+      g.font = "600 " + subPx + 'px "Nunito", sans-serif';
+      g.fillStyle = "#302B35";
+      g.fillText(sub, W / 2, cardY + 258);
 
-      // Nomor penyelesai bila ada
-      var gridTop = cardY + 470;
-      if (state.status === "menang" && state.urutan !== null) {
-        var teksUrutan = "Penyelesai ke-" + state.urutan + " hari ini";
-        var uPx = sesuaikanUkuranFont(g, teksUrutan, "700", "Nunito", 40, cardW - 140);
-        var bW = Math.min(cardW - 110, Math.max(460, g.measureText(teksUrutan).width + 80));
-        var bH = 76;
-        var bX = (W - bW) / 2;
-        var bY = cardY + 398;
+      var statTop = cardY + 336;
+      if (hasUrutan) {
+        var urutanFmt = formatRibuan(state.urutan);
+        var boxX = cardX + 64;
+        var boxY = cardY + 310;
+        var boxW = cardW - 128;
+        var boxH = 234;
+
         g.fillStyle = state.urutan <= 10 ? "#FFD166" : "#75D5C8";
-        gambarKotakBulat(g, bX, bY, bW, bH, 38);
+        gambarKotakBulat(g, boxX, boxY, boxW, boxH, 32);
         g.fill();
-        g.lineWidth = 5;
+        g.lineWidth = 6;
         g.strokeStyle = "#302B35";
         g.stroke();
 
+        var lblAtas = "URUTAN PENYELESAIANMU HARI INI";
+        var lblPx = sesuaikanUkuranFont(g, lblAtas, "700", "Nunito", 24, boxW - 56);
+        g.font = "700 " + lblPx + 'px "Nunito", sans-serif';
         g.fillStyle = "#302B35";
-        g.font = "700 " + uPx + 'px "Nunito", sans-serif';
-        g.fillText(teksUrutan, W / 2, bY + bH / 2 + 1);
-        gridTop = cardY + 520;
+        g.fillText(lblAtas, W / 2, boxY + 48);
+
+        var rankStr = "#" + urutanFmt;
+        var rankPx = sesuaikanUkuranFont(g, rankStr, "700", "Fredoka", 96, boxW - 60);
+        g.font = "700 " + rankPx + 'px "Fredoka", sans-serif';
+        g.fillText(rankStr, W / 2, boxY + 124);
+
+        var penakluk = "Penakluk ke-" + urutanFmt + "!";
+        var penPx = sesuaikanUkuranFont(g, penakluk, "700", "Nunito", 34, boxW - 60);
+        g.font = "700 " + penPx + 'px "Nunito", sans-serif';
+        g.fillText(penakluk, W / 2, boxY + 194);
+
+        statTop = boxY + boxH + 34;
       }
+
+      // Dua kotak ringkasan: Percobaan & Katain hari ini
+      var statGap = 32;
+      var statW = (cardW - 128 - statGap) / 2;
+      var statH = 150;
+      var leftX = cardX + 64;
+      var rightX = leftX + statW + statGap;
+
+      var statItems = [
+        {
+          x: leftX,
+          val: isMenang ? state.tebakan.length + "/6" : "X/6",
+          lbl: "Percobaan",
+          color: isMenang ? "#302B35" : "#FF6B8A"
+        },
+        {
+          x: rightX,
+          val: formatNomorHari(infoHarian.nomorHari),
+          lbl: "Katain hari ini",
+          color: "#302B35"
+        }
+      ];
+
+      for (var i = 0; i < statItems.length; i++) {
+        var item = statItems[i];
+        g.fillStyle = "#FFF6E9";
+        gambarKotakBulat(g, item.x, statTop, statW, statH, 28);
+        g.fill();
+        g.lineWidth = 6;
+        g.strokeStyle = "#302B35";
+        g.stroke();
+
+        var valPx = sesuaikanUkuranFont(g, item.val, "700", "Fredoka", 64, statW - 36);
+        g.font = "700 " + valPx + 'px "Fredoka", sans-serif';
+        g.fillStyle = item.color;
+        g.fillText(item.val, item.x + statW / 2, statTop + 60);
+
+        g.font = '700 26px "Nunito", sans-serif';
+        g.fillStyle = "#302B35";
+        g.fillText(item.lbl, item.x + statW / 2, statTop + 114);
+      }
+
+      // Label hasil tebakan
+      var gridLabelY = statTop + statH + (hasUrutan ? 60 : 72);
+      g.font = '700 32px "Fredoka", sans-serif';
+      g.fillStyle = "#302B35";
+      g.fillText("Hasil tebakanmu", W / 2, gridLabelY);
 
       // Susunan petak berwarna tanpa huruf (anti-spoiler)
       var rows = state.penilaian.length;
-      var tile = 112;
-      var gap = 22;
+      var tile = hasUrutan ? 100 : 112;
+      var gap = hasUrutan ? 18 : 22;
+      var gridTop = gridLabelY + (hasUrutan ? 36 : 52);
       var gridW = 5 * tile + 4 * gap;
       var startX = (W - gridW) / 2;
       var warna = {
@@ -689,8 +764,8 @@ const SITE_URL = "gabutin.pages.dev";
           g.stroke();
 
           g.fillStyle = st === "tidak" ? "#FFFFFF" : "#302B35";
-          g.font = '700 30px "Nunito", sans-serif';
-          g.fillText(simbol[st], tx + tile - 24, ty + tile - 22);
+          g.font = '700 28px "Nunito", sans-serif';
+          g.fillText(simbol[st], tx + tile - 22, ty + tile - 20);
         }
       }
 
@@ -698,7 +773,7 @@ const SITE_URL = "gabutin.pages.dev";
       var footPx = sesuaikanUkuranFont(g, SITE_URL, "700", "Fredoka", 42, cardW - 100);
       g.font = "700 " + footPx + 'px "Fredoka", sans-serif';
       g.fillStyle = "#302B35";
-      g.fillText(SITE_URL, W / 2, cardY + cardH - 86);
+      g.fillText(SITE_URL, W / 2, cardY + cardH - 90);
 
       return new Promise(function (resolve, reject) {
         canvas.toBlob(function (blob) {
