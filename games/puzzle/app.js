@@ -434,11 +434,11 @@
   function computeLayout(width, height, gridSize) {
     var pad = 10;
     var isLandscape = width >= height * 1.15;
-    // Keep full assembled puzzle comfortable inside viewport on both desktop and mobile.
+    // Keep full assembled puzzle comfortable with generous open tabletop space around pieces.
     var puzzleSize = isLandscape
-      ? Math.floor(Math.min(width - 40, height - 40, 460))
-      : Math.floor(Math.min(width - 24, height - 104, 380));
-    puzzleSize = Math.max(150, puzzleSize);
+      ? Math.floor(Math.min(width * 0.46, height * 0.66, 440))
+      : Math.floor(Math.min(width * 0.7, height * 0.44, 320));
+    puzzleSize = Math.max(140, puzzleSize);
 
     var refSize = width >= 720 ? 96 : 72;
     var refPad = width >= 720 ? 12 : 10;
