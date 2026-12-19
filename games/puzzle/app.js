@@ -3,11 +3,15 @@
 
   var SITE_URL = "gabutin.pages.dev";
   var STORAGE_KEY = "gabutin-puzzle-records-v1";
+  var NICKNAME_KEY = "gabutin-puzzle-nickname-v1";
   var MAX_IMAGE_DIM = 1000;
+  var MP_PHOTO_MAX_DIM = 720;
   var DRAG_START_PX = 4;
   var CELEBRATE_MS = 950;
   var OUTLINE_FADE_MS = 520;
   var SNAP_GLOW_MS = 380;
+  var LOCK_TTL_MS = 10000;
+  var DRAG_THROTTLE_MS = 75;
 
   var BUILTIN_IMAGES = [
     { id: "kantin", name: "Kantin Kampus", src: "images/kantin.svg" },
@@ -20,11 +24,40 @@
 
   var Game = window.PuzzleGame;
   var Shapes = window.PuzzleShapes;
+  var MP = window.PuzzleMultiplayer;
 
   var els = {
     screenSetup: document.getElementById("screen-setup"),
+    screenLobby: document.getElementById("screen-lobby"),
     screenPlay: document.getElementById("screen-play"),
     screenResult: document.getElementById("screen-result"),
+    modeSoloBtn: document.getElementById("mode-solo-btn"),
+    modeMpBtn: document.getElementById("mode-mp-btn"),
+    soloSetupWrap: document.getElementById("solo-setup-wrap"),
+    mpSetupWrap: document.getElementById("mp-setup-wrap"),
+    mpConfigBanner: document.getElementById("mp-config-banner"),
+    mpSubmodeGrid: document.getElementById("mp-submode-grid"),
+    mpPlayerName: document.getElementById("mp-player-name"),
+    btnCreateRoom: document.getElementById("btn-create-room"),
+    mpRoomCode: document.getElementById("mp-room-code"),
+    btnJoinRoom: document.getElementById("btn-join-room"),
+    mpSetupFeedback: document.getElementById("mp-setup-feedback"),
+    btnLobbyLeave: document.getElementById("btn-lobby-leave"),
+    lobbyModePill: document.getElementById("lobby-mode-pill"),
+    lobbyCodeText: document.getElementById("lobby-code-text"),
+    btnCopyLink: document.getElementById("btn-copy-link"),
+    lobbyFeedback: document.getElementById("lobby-feedback"),
+    lobbyPlayers: document.getElementById("lobby-players"),
+    lobbyUploadWrap: document.getElementById("lobby-upload-wrap"),
+    inputLobbyPhoto: document.getElementById("input-lobby-photo"),
+    btnLobbyUpload: document.getElementById("btn-lobby-upload"),
+    lobbyHostControls: document.getElementById("lobby-host-controls"),
+    lobbySubmodeGrid: document.getElementById("lobby-submode-grid"),
+    lobbyImageGrid: document.getElementById("lobby-image-grid"),
+    lobbyLevelGrid: document.getElementById("lobby-level-grid"),
+    lobbyGuestSummary: document.getElementById("lobby-guest-summary"),
+    btnLobbyReady: document.getElementById("btn-lobby-ready"),
+    btnLobbyStart: document.getElementById("btn-lobby-start"),
     imageGrid: document.getElementById("image-grid"),
     levelGrid: document.getElementById("level-grid"),
     inputPhoto: document.getElementById("input-photo"),
@@ -41,8 +74,12 @@
     hudTarget: document.getElementById("hud-target"),
     hudProgress: document.getElementById("hud-progress"),
     btnTidy: document.getElementById("btn-tidy"),
+    mpVersusBar: document.getElementById("mp-versus-bar"),
+    mpCoopBar: document.getElementById("mp-coop-bar"),
     canvasWrap: document.getElementById("canvas-wrap"),
     canvas: document.getElementById("puzzle-canvas"),
+    mpCountdown: document.getElementById("mp-countdown"),
+    mpCountdownNum: document.getElementById("mp-countdown-num"),
     resultTargetPill: document.getElementById("result-target-pill"),
     resultImage: document.getElementById("result-image"),
     resLevel: document.getElementById("res-level"),
@@ -52,12 +89,17 @@
     resMoves: document.getElementById("res-moves"),
     resBest: document.getElementById("res-best"),
     resultRecordBanner: document.getElementById("result-record-banner"),
+    mpResultBoard: document.getElementById("mp-result-board"),
     btnSaveStory: document.getElementById("btn-save-story"),
     btnShareStory: document.getElementById("btn-share-story"),
     shareFeedback: document.getElementById("share-feedback"),
+    soloResultActions: document.getElementById("solo-result-actions"),
+    mpResultActions: document.getElementById("mp-result-actions"),
     btnPlayAgain: document.getElementById("btn-play-again"),
     btnChangeLevel: document.getElementById("btn-change-level"),
     btnChangeImage: document.getElementById("btn-change-image"),
+    btnBackLobby: document.getElementById("btn-back-lobby"),
+    btnLeaveRoomResult: document.getElementById("btn-leave-room-result"),
     refModal: document.getElementById("ref-modal"),
     refModalImg: document.getElementById("ref-modal-img"),
     btnCloseRef: document.getElementById("btn-close-ref")
@@ -99,6 +141,24 @@
       startX: 0,
       startY: 0,
       moved: false
+    },
+    mp: {
+      tab: "solo",
+      selectedSubmode: "coop",
+      active: false,
+      code: "",
+      role: "",
+      mode: "coop",
+      room: null,
+      unsubscribe: null,
+      countdownTimer: 0,
+      inCountdown: false,
+      startedMatchId: "",
+      lastDragSentMs: 0,
+      coopVersion: 0,
+      lastRemoteBoardTs: 0,
+      lobbyCustomPhoto: null,
+      leaving: false
     }
   };
 
@@ -217,15 +277,726 @@
 
   function showScreen(name) {
     els.screenSetup.hidden = name !== "setup";
+    els.screenLobby.hidden = name !== "lobby";
     els.screenPlay.hidden = name !== "play";
     els.screenResult.hidden = name !== "result";
     if (name !== "play") {
       els.refModal.hidden = true;
+      els.mpCountdown.hidden = true;
     }
     if (name === "setup") {
       renderLevelCards();
       renderImageCards();
     }
+  }
+
+  /* ---------------- Multiplayer Helpers ---------------- */
+
+  function escapeHtml(text) {
+    return String(text || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function loadNickname() {
+    try {
+      return window.localStorage.getItem(NICKNAME_KEY) || "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function saveNickname(name) {
+    try {
+      window.localStorage.setItem(NICKNAME_KEY, name);
+    } catch (err) {
+      // Ignore storage errors.
+    }
+  }
+
+  function setMpSetupFeedback(text, isOk) {
+    els.mpSetupFeedback.textContent = text || "";
+    els.mpSetupFeedback.hidden = !text;
+    els.mpSetupFeedback.classList.toggle("is-ok", Boolean(isOk));
+  }
+
+  function setLobbyFeedback(text, isOk) {
+    els.lobbyFeedback.textContent = text || "";
+    els.lobbyFeedback.hidden = !text;
+    els.lobbyFeedback.classList.toggle("is-ok", Boolean(isOk));
+  }
+
+  function setSetupTab(tab) {
+    app.mp.tab = tab === "mp" ? "mp" : "solo";
+    var isMp = app.mp.tab === "mp";
+    els.modeSoloBtn.classList.toggle("is-active", !isMp);
+    els.modeSoloBtn.setAttribute("aria-selected", !isMp ? "true" : "false");
+    els.modeMpBtn.classList.toggle("is-active", isMp);
+    els.modeMpBtn.setAttribute("aria-selected", isMp ? "true" : "false");
+    els.soloSetupWrap.hidden = isMp;
+    els.mpSetupWrap.hidden = !isMp;
+    if (isMp && MP) {
+      els.mpConfigBanner.hidden = !MP.isDemoMode();
+    }
+    setMpSetupFeedback("", true);
+  }
+
+  function syncMpSubmodeCards() {
+    var cards = els.mpSubmodeGrid.querySelectorAll("[data-mp-mode]");
+    for (var i = 0; i < cards.length; i++) {
+      var mode = cards[i].getAttribute("data-mp-mode");
+      var sel = mode === app.mp.selectedSubmode;
+      cards[i].classList.toggle("is-selected", sel);
+      cards[i].setAttribute("aria-checked", sel ? "true" : "false");
+    }
+  }
+
+  function getBuiltinById(id) {
+    for (var i = 0; i < BUILTIN_IMAGES.length; i++) {
+      if (BUILTIN_IMAGES[i].id === id) return BUILTIN_IMAGES[i];
+    }
+    return BUILTIN_IMAGES[0];
+  }
+
+  function getOpponentRole() {
+    return app.mp.role === "p1" ? "p2" : "p1";
+  }
+
+  function getOpponentLock() {
+    if (!app.mp.active || app.mp.mode !== "coop" || !app.mp.room || !app.mp.room.coop) return null;
+    var locks = app.mp.room.coop.locks;
+    if (!locks) return null;
+    var opp = locks[getOpponentRole()];
+    if (!opp || !Array.isArray(opp.pieceIds)) return null;
+    if (MP && MP.getServerNow() - (opp.ts || 0) > LOCK_TTL_MS) return null;
+    return opp;
+  }
+
+  function isGroupLockedByOpponent(groupId) {
+    var lock = getOpponentLock();
+    if (!lock || !app.state) return false;
+    for (var i = 0; i < app.state.pieces.length; i++) {
+      var p = app.state.pieces[i];
+      if (p.groupId === groupId && lock.pieceIds.indexOf(p.id) >= 0) return true;
+    }
+    return false;
+  }
+
+  function clearCountdownTimer() {
+    if (app.mp.countdownTimer) {
+      clearInterval(app.mp.countdownTimer);
+      app.mp.countdownTimer = 0;
+    }
+    app.mp.inCountdown = false;
+    els.mpCountdown.hidden = true;
+  }
+
+  function resetMpState(keepTab) {
+    clearCountdownTimer();
+    if (app.mp.unsubscribe) {
+      app.mp.unsubscribe();
+      app.mp.unsubscribe = null;
+    }
+    app.mp.active = false;
+    app.mp.code = "";
+    app.mp.role = "";
+    app.mp.room = null;
+    app.mp.startedMatchId = "";
+    app.mp.coopVersion = 0;
+    app.mp.lobbyCustomPhoto = null;
+    app.mp.leaving = false;
+    els.mpVersusBar.hidden = true;
+    els.mpCoopBar.hidden = true;
+    els.soloResultActions.hidden = false;
+    els.mpResultActions.hidden = true;
+    els.mpResultBoard.hidden = true;
+    if (!keepTab) setSetupTab("solo");
+  }
+
+  function exitMpRoom(reasonMsg) {
+    if (!app.mp.active || app.mp.leaving) {
+      resetMpState(true);
+      showScreen("setup");
+      return;
+    }
+    app.mp.leaving = true;
+    var code = app.mp.code;
+    var role = app.mp.role;
+    stopLoopAndTimers();
+    resetDrag();
+    clearPieceBitmaps();
+    app.state = null;
+    app.celebrating = false;
+    resetMpState(true);
+    if (MP && code && role) {
+      MP.leaveRoom(code, role);
+    }
+    setSetupTab("mp");
+    showScreen("setup");
+    if (reasonMsg) setMpSetupFeedback(reasonMsg, false);
+  }
+
+  function compressCanvasForRoom(sourceCanvas) {
+    var scaled = drawFullImageScaled(sourceCanvas, sourceCanvas.width, sourceCanvas.height, MP_PHOTO_MAX_DIM);
+    var quality = 0.72;
+    var dataUrl = scaled.toDataURL("image/jpeg", quality);
+    if (dataUrl.length > 420000) {
+      quality = 0.52;
+      dataUrl = scaled.toDataURL("image/jpeg", quality);
+    }
+    var outW = scaled.width;
+    var outH = scaled.height;
+    disposeCanvas(scaled);
+    if (dataUrl.length > 445000) {
+      throw new Error("Foto terlalu besar untuk room. Coba foto lain yang lebih ringan.");
+    }
+    return { dataUrl: dataUrl, width: outW, height: outH };
+  }
+
+  function loadDataUrlToCanvas(dataUrl) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () {
+        var c = document.createElement("canvas");
+        c.width = img.naturalWidth || 1;
+        c.height = img.naturalHeight || 1;
+        var cctx = c.getContext("2d");
+        cctx.drawImage(img, 0, 0);
+        resolve(c);
+      };
+      img.onerror = function () {
+        reject(new Error("Gagal memuat foto room."));
+      };
+      img.src = dataUrl;
+    });
+  }
+
+  function renderLobby(room) {
+    if (!room || !room.meta || !room.settings || !room.players) return;
+    var isHost = app.mp.role === "p1";
+    var mode = room.meta.mode === "coop" ? "coop" : "versus";
+    var modeLabel = mode === "coop" ? "Barengan" : "Versus";
+
+    els.lobbyModePill.textContent = modeLabel;
+    els.lobbyCodeText.textContent = app.mp.code;
+
+    // Roster (2 players max)
+    var slotsHtml = "";
+    var roles = ["p1", "p2"];
+    for (var i = 0; i < roles.length; i++) {
+      var rk = roles[i];
+      var pl = room.players[rk];
+      if (!pl) {
+        slotsHtml +=
+          '<div class="player-slot is-empty">' +
+          '<div class="player-id">' +
+          '<span class="player-dot" style="background:#FFFFFF"></span>' +
+          '<div><div class="player-name">Menunggu teman...</div><div class="player-role">Slot 2</div></div>' +
+          "</div>" +
+          '<span class="player-status">Kosong</span>' +
+          "</div>";
+      } else {
+        var isMe = rk === app.mp.role;
+        var roleTxt = rk === "p1" ? "Host" : "Tamu";
+        var statusTxt = rk === "p1" ? "Host" : (pl.ready ? "Siap!" : "Belum siap");
+        var statusCls = (rk === "p1" || pl.ready) ? " is-ready" : "";
+        slotsHtml +=
+          '<div class="player-slot">' +
+          '<div class="player-id">' +
+          '<span class="player-dot" style="background:' + escapeHtml(pl.color || MP.PLAYER_COLORS[rk]) + '"></span>' +
+          '<div><div class="player-name">' + escapeHtml(pl.name) + (isMe ? " (Kamu)" : "") + '</div>' +
+          '<div class="player-role">' + roleTxt + "</div></div>" +
+          "</div>" +
+          '<span class="player-status' + statusCls + '">' + statusTxt + "</span>" +
+          "</div>";
+      }
+    }
+    els.lobbyPlayers.innerHTML = slotsHtml;
+
+    // Settings
+    var settings = room.settings;
+    var hasCustom = settings.imageId === "custom" && Boolean(settings.customPhotoData);
+    els.lobbyHostControls.hidden = !isHost;
+    els.lobbyUploadWrap.hidden = !isHost;
+    els.lobbyGuestSummary.hidden = isHost;
+
+    if (isHost) {
+      var mCards = els.lobbySubmodeGrid.querySelectorAll("[data-lobby-mode]");
+      for (var m = 0; m < mCards.length; m++) {
+        var mv = mCards[m].getAttribute("data-lobby-mode");
+        var mSel = mv === mode;
+        mCards[m].classList.toggle("is-selected", mSel);
+        mCards[m].setAttribute("aria-checked", mSel ? "true" : "false");
+      }
+
+      var imgHtml = "";
+      for (var j = 0; j < BUILTIN_IMAGES.length; j++) {
+        var bi = BUILTIN_IMAGES[j];
+        var sel = settings.imageId === bi.id;
+        imgHtml +=
+          '<button type="button" class="img-card' + (sel ? " is-selected" : "") + '"' +
+          ' role="radio" aria-checked="' + (sel ? "true" : "false") + '"' +
+          ' data-lobby-img="' + bi.id + '">' +
+          '<span class="img-thumb" style="background-image:url(\'' + bi.src + '\')"></span>' +
+          '<span class="img-card-meta"><span class="img-card-title">' + bi.name + '</span>' +
+          '<span class="img-badge" aria-hidden="true">' + (sel ? "✓" : "") + "</span></span></button>";
+      }
+      if (hasCustom) {
+        var cSel = settings.imageId === "custom";
+        imgHtml +=
+          '<button type="button" class="img-card' + (cSel ? " is-selected" : "") + '"' +
+          ' role="radio" aria-checked="' + (cSel ? "true" : "false") + '"' +
+          ' data-lobby-img="custom">' +
+          '<span class="img-thumb is-custom" style="background-image:url(\'' + settings.customPhotoData + '\')"></span>' +
+          '<span class="img-card-meta"><span class="img-card-title">Foto Kamu</span>' +
+          '<span class="img-badge" aria-hidden="true">' + (cSel ? "✓" : "") + "</span></span></button>";
+      }
+      els.lobbyImageGrid.innerHTML = imgHtml;
+
+      var lvlHtml = "";
+      for (var l = 0; l < Game.DIFFICULTIES.length; l++) {
+        var d = Game.DIFFICULTIES[l];
+        var dSel = settings.difficultyId === d.id;
+        var dims = hasCustom
+          ? Game.computeGridDims(d.id, settings.customPhotoW, settings.customPhotoH)
+          : { cols: d.gridSize, rows: d.gridSize };
+        lvlHtml +=
+          '<button type="button" class="level-card' + (dSel ? " is-selected" : "") + '"' +
+          ' role="radio" aria-checked="' + (dSel ? "true" : "false") + '"' +
+          ' data-lobby-diff="' + d.id + '">' +
+          '<span class="level-name">' + d.name + "</span>" +
+          '<span class="level-sub">' + dims.cols + "×" + dims.rows + " • " + d.targetLabel + "</span>" +
+          "</button>";
+      }
+      els.lobbyLevelGrid.innerHTML = lvlHtml;
+    } else {
+      var diffObj = Game.getDifficulty(settings.difficultyId);
+      var imgObj = getBuiltinById(settings.imageId);
+      var thumbSrc = hasCustom ? settings.customPhotoData : imgObj.src;
+      var imgName = hasCustom ? "Foto Host" : imgObj.name;
+      var gDims = hasCustom
+        ? Game.computeGridDims(diffObj.id, settings.customPhotoW, settings.customPhotoH)
+        : { cols: diffObj.gridSize, rows: diffObj.gridSize };
+      els.lobbyGuestSummary.innerHTML =
+        '<img class="lobby-guest-thumb" src="' + thumbSrc + '" alt="Pratinjau puzzle">' +
+        '<div class="lobby-guest-meta">' +
+        "<span>" + escapeHtml(imgName) + "</span>" +
+        "<span>" + modeLabel + " • " + diffObj.name + " (" + gDims.cols + "×" + gDims.rows + ")</span>" +
+        "</div>";
+    }
+
+    // Bottom CTA
+    var p2 = room.players.p2;
+    if (isHost) {
+      els.btnLobbyReady.hidden = true;
+      els.btnLobbyStart.hidden = false;
+      var canStart = Boolean(p2 && p2.ready);
+      els.btnLobbyStart.disabled = !canStart;
+      if (!p2) {
+        els.btnLobbyStart.textContent = "Menunggu teman bergabung...";
+      } else if (!p2.ready) {
+        els.btnLobbyStart.textContent = "Menunggu teman siap...";
+      } else {
+        els.btnLobbyStart.textContent = mode === "coop" ? "Mulai Bareng" : "Mulai Versus!";
+      }
+    } else {
+      els.btnLobbyStart.hidden = true;
+      els.btnLobbyReady.hidden = false;
+      var isReady = Boolean(p2 && p2.ready);
+      els.btnLobbyReady.textContent = isReady ? "Batal Siap" : "Siap Main";
+      els.btnLobbyReady.classList.toggle("btn-mint", !isReady);
+      els.btnLobbyReady.classList.toggle("btn-yellow", isReady);
+    }
+  }
+
+  function renderMpHudBars(room) {
+    if (!app.mp.active || !room || !room.players) {
+      els.mpVersusBar.hidden = true;
+      els.mpCoopBar.hidden = true;
+      return;
+    }
+    var mode = room.meta && room.meta.mode === "coop" ? "coop" : "versus";
+    if (mode === "versus") {
+      els.mpCoopBar.hidden = true;
+      els.mpVersusBar.hidden = false;
+      var html = "";
+      var roles = ["p1", "p2"];
+      for (var i = 0; i < roles.length; i++) {
+        var rk = roles[i];
+        var pl = room.players[rk];
+        if (!pl) continue;
+        var total = pl.total || (app.state ? app.state.totalPieces : 9);
+        var joined = pl.finished ? total : (pl.joined || 0);
+        var pct = total > 0 ? Math.min(100, Math.round((joined / total) * 100)) : 0;
+        var label = pl.finished ? "Selesai!" : (joined + "/" + total);
+        var color = pl.color || MP.PLAYER_COLORS[rk];
+        html +=
+          '<div class="mp-player-progress">' +
+          '<div class="mp-progress-head">' +
+          '<span class="mp-progress-name"><span class="player-dot" style="background:' + escapeHtml(color) + '"></span>' +
+          escapeHtml(pl.name) + (rk === app.mp.role ? " (Kamu)" : "") + "</span>" +
+          '<span class="mp-progress-count">' + label + "</span>" +
+          "</div>" +
+          '<div class="mp-progress-track"><div class="mp-progress-fill" style="width:' + pct + "%;background:" + escapeHtml(color) + '"></div></div>' +
+          "</div>";
+      }
+      els.mpVersusBar.innerHTML = html;
+    } else {
+      els.mpVersusBar.hidden = true;
+      els.mpCoopBar.hidden = false;
+      var chips = "";
+      ["p1", "p2"].forEach(function (rk) {
+        var pl = room.players[rk];
+        if (!pl) return;
+        chips +=
+          '<span class="mp-coop-chip">' +
+          '<span class="player-dot" style="background:' + escapeHtml(pl.color || MP.PLAYER_COLORS[rk]) + '"></span>' +
+          "<span>" + escapeHtml(pl.name) + (rk === app.mp.role ? " (Kamu)" : "") + "</span>" +
+          "</span>";
+      });
+      els.mpCoopBar.innerHTML = chips;
+    }
+  }
+
+  function renderMpResultBoard(room) {
+    if (!app.mp.active || !room || !room.players) {
+      els.mpResultBoard.hidden = true;
+      return;
+    }
+    var mode = room.meta && room.meta.mode === "coop" ? "coop" : "versus";
+    els.mpResultBoard.hidden = false;
+    els.soloResultActions.hidden = true;
+    els.mpResultActions.hidden = false;
+
+    if (mode === "coop") {
+      var p1 = room.players.p1;
+      var p2 = room.players.p2;
+      var teamNames = [p1 ? p1.name : "Host", p2 ? p2.name : "Teman"].join(" & ");
+      els.resultTargetPill.textContent = "Kompak Selesai!";
+      els.resultTargetPill.classList.add("is-hit");
+      els.resultTargetPill.classList.remove("is-miss");
+      els.mpResultBoard.innerHTML =
+        '<div class="mp-result-row is-winner">' +
+        '<div class="mp-result-row-left"><span class="mp-result-row-name">Tim: ' + escapeHtml(teamNames) + "</span></div>" +
+        '<span class="mp-result-row-meta">' + Game.formatTime(app.lastResult ? app.lastResult.elapsedMs : 0) + "</span>" +
+        "</div>";
+      return;
+    }
+
+    var winnerRole = room.match && room.match.winnerRole;
+    var rows = ["p1", "p2"]
+      .map(function (rk) { return { role: rk, pl: room.players[rk] }; })
+      .filter(function (item) { return Boolean(item.pl); });
+    rows.sort(function (a, b) {
+      if (a.role === winnerRole) return -1;
+      if (b.role === winnerRole) return 1;
+      if (a.pl.finished && !b.pl.finished) return -1;
+      if (!a.pl.finished && b.pl.finished) return 1;
+      return (a.pl.elapsedMs || Infinity) - (b.pl.elapsedMs || Infinity);
+    });
+
+    if (winnerRole === app.mp.role) {
+      els.resultTargetPill.textContent = "Kamu Menang!";
+      els.resultTargetPill.classList.add("is-hit");
+      els.resultTargetPill.classList.remove("is-miss");
+    } else if (winnerRole) {
+      els.resultTargetPill.textContent = "Lawan Lebih Cepat!";
+      els.resultTargetPill.classList.remove("is-hit");
+      els.resultTargetPill.classList.add("is-miss");
+    }
+
+    var html = "";
+    for (var i = 0; i < rows.length; i++) {
+      var item = rows[i];
+      var isWin = item.role === winnerRole;
+      var meta = item.pl.finished
+        ? Game.formatTime(item.pl.elapsedMs)
+        : ((item.pl.joined || 0) + "/" + (item.pl.total || 0) + " keping");
+      html +=
+        '<div class="mp-result-row' + (isWin ? " is-winner" : "") + '">' +
+        '<div class="mp-result-row-left">' +
+        '<span class="player-dot" style="background:' + escapeHtml(item.pl.color || MP.PLAYER_COLORS[item.role]) + '"></span>' +
+        '<span class="mp-result-row-name">' + (isWin ? "🏆 " : "") + escapeHtml(item.pl.name) + (item.role === app.mp.role ? " (Kamu)" : "") + "</span>" +
+        "</div>" +
+        '<span class="mp-result-row-meta">' + meta + "</span>" +
+        "</div>";
+    }
+    els.mpResultBoard.innerHTML = html;
+  }
+
+  function startMpCountdown(startAt) {
+    clearCountdownTimer();
+    app.mp.inCountdown = true;
+    els.mpCountdown.hidden = false;
+
+    function updateTick() {
+      var rem = startAt - MP.getServerNow();
+      if (rem <= 0) {
+        els.mpCountdownNum.textContent = "Mulai!";
+        clearInterval(app.mp.countdownTimer);
+        app.mp.countdownTimer = 0;
+        setTimeout(function () {
+          app.mp.inCountdown = false;
+          els.mpCountdown.hidden = true;
+          if (app.state && !app.state.started) {
+            app.state.started = true;
+            app.timerStartMs = performance.now();
+            app.lastTimerText = "";
+          }
+          if (app.mp.role === "p1" && app.mp.active) {
+            MP.markPlaying(app.mp.code);
+          }
+          markDirty();
+        }, 380);
+        return;
+      }
+      var secs = Math.max(1, Math.ceil(rem / 1000));
+      els.mpCountdownNum.textContent = String(secs);
+    }
+
+    updateTick();
+    app.mp.countdownTimer = setInterval(updateTick, 120);
+  }
+
+  function serializeCoopBoard(completed) {
+    var piecesArr = new Array(app.state.pieces.length);
+    for (var i = 0; i < app.state.pieces.length; i++) {
+      var p = app.state.pieces[i];
+      piecesArr[i] = [
+        Math.round(p.nx * 10000) / 10000,
+        Math.round(p.ny * 10000) / 10000,
+        p.groupId,
+        p.z
+      ];
+    }
+    app.mp.coopVersion++;
+    return {
+      version: app.mp.coopVersion,
+      updatedBy: app.mp.role,
+      moves: app.state.moves,
+      completed: Boolean(completed),
+      elapsedMs: Math.round(app.state.elapsedMs || 0),
+      pieces: piecesArr
+    };
+  }
+
+  function applyRemoteCoopBoard(board) {
+    if (!app.state || !app.layout || !board || !Array.isArray(board.pieces)) return;
+    if (board.updatedBy === app.mp.role) return;
+    if ((board.version || 0) <= app.mp.coopVersion) return;
+
+    app.mp.coopVersion = board.version;
+    app.state.moves = board.moves || app.state.moves;
+
+    var groups = {};
+    var cellW = app.layout.cellW;
+    var cellH = app.layout.cellH;
+    var draggedGid = app.drag.groupId;
+
+    for (var i = 0; i < app.state.pieces.length; i++) {
+      var p = app.state.pieces[i];
+      var rowData = board.pieces[i];
+      if (!rowData) continue;
+      if (draggedGid !== null && p.groupId === draggedGid) continue;
+      p.nx = rowData[0];
+      p.ny = rowData[1];
+      p.groupId = rowData[2];
+      p.z = rowData[3];
+      p.snapAnim = null;
+      if (p.z >= app.state.nextZ) app.state.nextZ = p.z + 1;
+      if (!groups[p.groupId]) groups[p.groupId] = [];
+      groups[p.groupId].push(p);
+    }
+
+    // Reconstruct every group's positions using local cellW/cellH anchored at the group's first piece
+    // so joined pieces never gap across different mobile/desktop screen sizes.
+    for (var gid in groups) {
+      var members = groups[gid];
+      var anchor = members[0];
+      var ax = anchor.nx * app.layout.width;
+      var ay = anchor.ny * app.layout.height;
+      for (var j = 0; j < members.length; j++) {
+        var mp = members[j];
+        mp.x = ax + (mp.col - anchor.col) * cellW;
+        mp.y = ay + (mp.row - anchor.row) * cellH;
+      }
+    }
+
+    updatePlayHud();
+    if (board.completed && !app.state.completed) {
+      app.state.completed = true;
+      app.state.elapsedMs = board.elapsedMs || app.state.elapsedMs;
+      triggerCompletion(performance.now(), true);
+    } else {
+      markDirty();
+    }
+  }
+
+  function applyRemoteCoopDrag(room) {
+    if (!app.state || !app.layout || app.mp.mode !== "coop" || !room.coop || !room.coop.drags) return;
+    var dragData = room.coop.drags[getOpponentRole()];
+    if (!dragData || !Array.isArray(dragData.pieceIds)) return;
+    if ((dragData.ts || 0) <= app.mp.lastRemoteBoardTs) return;
+    if (MP && MP.getServerNow() - (dragData.ts || 0) > LOCK_TTL_MS) return;
+    app.mp.lastRemoteBoardTs = dragData.ts || 0;
+
+    var anchor = app.state.pieces[dragData.anchorId];
+    if (!anchor) return;
+    var ax = dragData.nx * app.layout.width;
+    var ay = dragData.ny * app.layout.height;
+    var cellW = app.layout.cellW;
+    var cellH = app.layout.cellH;
+    var topZ = app.state.nextZ++;
+
+    for (var i = 0; i < dragData.pieceIds.length; i++) {
+      var pid = dragData.pieceIds[i];
+      var p = app.state.pieces[pid];
+      if (!p) continue;
+      if (app.drag.groupId !== null && p.groupId === app.drag.groupId) continue;
+      p.x = ax + (p.col - anchor.col) * cellW;
+      p.y = ay + (p.row - anchor.row) * cellH;
+      p.z = topZ;
+      p.snapAnim = null;
+      Game.syncPieceNormalized(p, app.layout);
+    }
+    markDirty();
+  }
+
+  function startMpMatch(room) {
+    var settings = room.settings || {};
+    var match = room.match || {};
+    var matchId = String(match.seed) + ":" + String(match.startAt);
+    if (app.mp.startedMatchId === matchId) return;
+    app.mp.startedMatchId = matchId;
+    app.mp.mode = room.meta && room.meta.mode === "coop" ? "coop" : "versus";
+    app.mp.coopVersion = 0;
+    app.mp.lastRemoteBoardTs = 0;
+
+    var hasCustom = settings.imageId === "custom" && Boolean(settings.customPhotoData);
+    var assetPromise;
+    if (hasCustom) {
+      assetPromise = loadDataUrlToCanvas(settings.customPhotoData).then(function (c) {
+        return {
+          canvas: c,
+          previewSrc: settings.customPhotoData,
+          name: "Foto Room",
+          isCustom: true,
+          imageId: "custom"
+        };
+      });
+    } else {
+      var bi = getBuiltinById(settings.imageId);
+      assetPromise = loadSvgToCanvas(bi.src).then(function (c) {
+        return {
+          canvas: c,
+          previewSrc: bi.src,
+          name: bi.name,
+          isCustom: false,
+          imageId: bi.id
+        };
+      });
+    }
+
+    assetPromise
+      .then(function (asset) {
+        if (!app.mp.active) return;
+        startSessionWithSource(
+          asset.canvas,
+          asset.previewSrc,
+          asset.name,
+          asset.isCustom,
+          asset.imageId,
+          {
+            difficultyId: settings.difficultyId || "easy",
+            seed: match.seed
+          }
+        );
+        renderMpHudBars(room);
+        startMpCountdown(match.startAt || (MP.getServerNow() + 2500));
+        if (app.mp.mode === "versus") {
+          MP.sendVersusProgress(app.mp.code, app.mp.role, 0, app.state.totalPieces, 0);
+        }
+      })
+      .catch(function (err) {
+        setLobbyFeedback(err && err.message ? err.message : "Gagal memuat gambar room.", false);
+      });
+  }
+
+  function handleRoomSnapshot(room) {
+    if (!app.mp.active) return;
+    if (!room || !room.meta || !room.players || !room.players.p1) {
+      if (!app.mp.leaving) {
+        exitMpRoom("Room ditutup oleh host.");
+      }
+      return;
+    }
+
+    app.mp.room = room;
+    app.mp.mode = room.meta.mode === "coop" ? "coop" : "versus";
+    var status = room.meta.status;
+
+    if (status === "lobby") {
+      if (!els.screenLobby.hidden) {
+        renderLobby(room);
+      } else {
+        stopLoopAndTimers();
+        resetDrag();
+        clearCountdownTimer();
+        clearPieceBitmaps();
+        app.state = null;
+        app.celebrating = false;
+        app.mp.startedMatchId = "";
+        els.mpVersusBar.hidden = true;
+        els.mpCoopBar.hidden = true;
+        renderLobby(room);
+        showScreen("lobby");
+      }
+      return;
+    }
+
+    if (status === "countdown" || status === "playing") {
+      if (room.match && String(room.match.seed) + ":" + String(room.match.startAt) !== app.mp.startedMatchId) {
+        startMpMatch(room);
+        return;
+      }
+      if (!els.screenPlay.hidden) {
+        renderMpHudBars(room);
+        if (app.mp.mode === "coop" && room.coop) {
+          if (room.coop.board) applyRemoteCoopBoard(room.coop.board);
+          applyRemoteCoopDrag(room);
+          markDirty();
+        }
+      } else if (!els.screenResult.hidden) {
+        renderMpResultBoard(room);
+      }
+      return;
+    }
+
+    if (status === "finished") {
+      if (app.mp.mode === "coop" && room.coop && room.coop.board && !els.screenPlay.hidden) {
+        applyRemoteCoopBoard(room.coop.board);
+      }
+      if (!els.screenResult.hidden) {
+        renderMpResultBoard(room);
+      }
+    }
+  }
+
+  function enterRoom(res) {
+    app.mp.active = true;
+    app.mp.code = res.code;
+    app.mp.role = res.role;
+    app.mp.mode = res.room.meta.mode === "coop" ? "coop" : "versus";
+    app.mp.room = res.room;
+    app.mp.startedMatchId = "";
+    app.mp.leaving = false;
+    setLobbyFeedback("", true);
+    renderLobby(res.room);
+    showScreen("lobby");
+    if (app.mp.unsubscribe) app.mp.unsubscribe();
+    app.mp.unsubscribe = MP.subscribeRoom(res.code, handleRoomSnapshot);
   }
 
   /* ---------------- Setup UI ---------------- */
@@ -483,6 +1254,8 @@
         w: Math.max(100, width - pad * 2),
         h: Math.max(100, height - pad * 2)
       },
+      refW: refW,
+      refH: refH,
       refExclude: {
         x: 0,
         y: 0,
@@ -490,6 +1263,14 @@
         h: refH + refPad * 2 + 10
       }
     };
+  }
+
+  function applyRefPreviewSize(layout) {
+    if (!layout || !els.btnRefPreview) return;
+    if (layout.refW && layout.refH) {
+      els.btnRefPreview.style.width = layout.refW + "px";
+      els.btnRefPreview.style.height = layout.refH + "px";
+    }
   }
 
   function resizeCanvasToContainer() {
@@ -580,7 +1361,7 @@
     els.timerWrap.classList.toggle("is-over", isOver);
   }
 
-  function startSessionWithSource(sourceCanvas, previewSrc, imageName, isCustom, imageId) {
+  function startSessionWithSource(sourceCanvas, previewSrc, imageName, isCustom, imageId, opts) {
     stopLoopAndTimers();
     resetDrag();
     clearPieceBitmaps();
@@ -607,18 +1388,29 @@
     els.refThumbImg.src = previewSrc;
     els.refModalImg.src = previewSrc;
 
-    var diff = Game.getDifficulty(app.selectedDifficultyId);
+    var diffId = (opts && opts.difficultyId) || app.selectedDifficultyId;
+    var seed = opts && opts.seed;
+    var diff = Game.getDifficulty(diffId);
     var dims = Game.computeGridDims(diff.id, sourceCanvas.width, sourceCanvas.height);
-    app.state = Game.createGameState(diff.id, undefined, dims);
-    app.edgeMap = Shapes.createEdgeMap(dims.rows, dims.cols);
+    app.state = Game.createGameState(diff.id, seed, dims);
+    app.edgeMap = Shapes.createEdgeMap(dims.rows, dims.cols, seed);
+
+    if (!app.mp.active) {
+      els.mpVersusBar.hidden = true;
+      els.mpCoopBar.hidden = true;
+      els.soloResultActions.hidden = false;
+      els.mpResultActions.hidden = true;
+      els.mpResultBoard.hidden = true;
+    }
 
     showScreen("play");
     syncToolbarButtons();
 
     var size = resizeCanvasToContainer();
     app.layout = computeLayout(size.width, size.height, dims.cols, dims.rows, sourceCanvas.width, sourceCanvas.height);
+    applyRefPreviewSize(app.layout);
     rebuildPieceBitmaps();
-    Game.scatterTrayPieces(app.state, app.layout);
+    Game.scatterTrayPieces(app.state, app.layout, seed);
     updatePlayHud();
     markDirty();
   }
@@ -679,6 +1471,7 @@
         app.sourceCanvas ? app.sourceCanvas.width : 1,
         app.sourceCanvas ? app.sourceCanvas.height : 1
       );
+      applyRefPreviewSize(app.layout);
       rebuildPieceBitmaps();
       Game.recomputePositionsOnResize(app.state, app.layout, prevLayout);
       markDirty();
@@ -793,6 +1586,8 @@
       }
 
       var isDragged = app.drag.groupId !== null && p.groupId === app.drag.groupId;
+      var oppLock = getOpponentLock();
+      var isOppLocked = Boolean(oppLock && oppLock.pieceIds.indexOf(p.id) >= 0);
       ctx.save();
       ctx.translate(drawX, drawY);
       if (isDragged) {
@@ -800,6 +1595,9 @@
         ctx.shadowBlur = 14;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 8;
+      } else if (isOppLocked) {
+        ctx.shadowColor = oppLock.color || "#8E9BFF";
+        ctx.shadowBlur = 14;
       } else if (groupSizes[p.groupId] === 1) {
         ctx.shadowColor = "rgba(48, 43, 53, 0.16)";
         ctx.shadowBlur = 5;
@@ -808,6 +1606,11 @@
       }
 
       ctx.drawImage(bmp.canvas, -bmp.totalW / 2, -bmp.totalH / 2, bmp.totalW, bmp.totalH);
+      if (isOppLocked) {
+        ctx.strokeStyle = oppLock.color || "#8E9BFF";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-cellW * 0.48, -cellH * 0.48, cellW * 0.96, cellH * 0.96);
+      }
       ctx.restore();
 
       // Subtle mint pulse right after snapping to a neighbor.
@@ -941,13 +1744,14 @@
   }
 
   function onPointerDown(e) {
-    if (!app.state || app.state.completed || app.celebrating) return;
+    if (!app.state || app.state.completed || app.celebrating || app.mp.inCountdown) return;
     if (app.drag.pointerId !== null) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
 
     var pt = getCanvasPoint(e);
     var hit = hitTestPiece(pt.x, pt.y);
     if (!hit) return;
+    if (isGroupLockedByOpponent(hit.groupId)) return;
 
     e.preventDefault();
     app.drag.pointerId = e.pointerId;
@@ -960,6 +1764,17 @@
     app.drag.moved = false;
 
     Game.bringGroupToFront(app.state, hit.groupId);
+    if (app.mp.active && app.mp.mode === "coop") {
+      var lockedIds = Game.getGroupPieces(app.state, hit.groupId).map(function (p) { return p.id; });
+      var myPl = app.mp.room && app.mp.room.players && app.mp.room.players[app.mp.role];
+      MP.setCoopLock(
+        app.mp.code,
+        app.mp.role,
+        lockedIds,
+        myPl ? myPl.name : "Pemain",
+        myPl ? myPl.color : MP.PLAYER_COLORS[app.mp.role]
+      );
+    }
     els.canvas.classList.add("is-dragging");
     try {
       els.canvas.setPointerCapture(e.pointerId);
@@ -991,6 +1806,20 @@
     app.drag.lastX = pt.x;
     app.drag.lastY = pt.y;
     Game.moveGroupBy(app.state, app.drag.groupId, dx, dy, app.layout);
+
+    if (app.mp.active && app.mp.mode === "coop" && app.drag.piece) {
+      var now = performance.now();
+      if (now - app.mp.lastDragSentMs >= DRAG_THROTTLE_MS) {
+        app.mp.lastDragSentMs = now;
+        var gp = Game.getGroupPieces(app.state, app.drag.groupId);
+        MP.sendCoopDrag(app.mp.code, app.mp.role, {
+          pieceIds: gp.map(function (p) { return p.id; }),
+          anchorId: app.drag.piece.id,
+          nx: app.drag.piece.nx,
+          ny: app.drag.piece.ny
+        });
+      }
+    }
     markDirty();
   }
 
@@ -1000,6 +1829,10 @@
     var gid = app.drag.groupId;
     var didMove = app.drag.moved;
     resetDrag();
+
+    if (app.mp.active && app.mp.mode === "coop") {
+      MP.clearCoopLock(app.mp.code, app.mp.role);
+    }
 
     if (!cancelled && didMove && app.state && !app.state.completed) {
       var now = performance.now();
@@ -1011,8 +1844,22 @@
       }
       updatePlayHud();
 
+      if (app.mp.active && app.mp.mode === "versus" && snap.merged) {
+        MP.sendVersusProgress(
+          app.mp.code,
+          app.mp.role,
+          Game.getJoinedPieceCount(app.state),
+          app.state.totalPieces,
+          app.state.moves
+        );
+      }
+
+      if (app.mp.active && app.mp.mode === "coop") {
+        MP.sendCoopBoard(app.mp.code, serializeCoopBoard(app.state.completed));
+      }
+
       if (app.state.completed) {
-        triggerCompletion(now);
+        triggerCompletion(now, false);
       }
     }
 
@@ -1021,8 +1868,8 @@
 
   /* ---------------- Completion & Result ---------------- */
 
-  function triggerCompletion(nowMs) {
-    if (app.state.started) {
+  function triggerCompletion(nowMs, fromRemote) {
+    if (app.state.started && !fromRemote) {
       app.state.elapsedMs = Math.max(0, nowMs - app.timerStartMs);
     }
     updatePlayHud();
@@ -1032,12 +1879,24 @@
     app.completeStartMs = nowMs;
     markDirty();
 
-    var recResult = saveBestRecord(
-      app.activeImageId,
-      app.state.difficulty.id,
-      app.state.elapsedMs,
-      app.state.moves
-    );
+    var recResult = app.mp.active
+      ? { isNew: false, best: null }
+      : saveBestRecord(
+        app.activeImageId,
+        app.state.difficulty.id,
+        app.state.elapsedMs,
+        app.state.moves
+      );
+
+    if (app.mp.active && app.mp.mode === "versus") {
+      MP.sendVersusFinish(
+        app.mp.code,
+        app.mp.role,
+        app.state.elapsedMs,
+        app.state.moves,
+        app.state.totalPieces
+      );
+    }
 
     var targetHit = Game.isTargetMet(app.state.elapsedMs, app.state.difficulty);
     app.lastResult = {
@@ -1095,6 +1954,13 @@
     }
 
     els.shareFeedback.textContent = "";
+    if (app.mp.active) {
+      renderMpResultBoard(app.mp.room);
+    } else {
+      els.mpResultBoard.hidden = true;
+      els.soloResultActions.hidden = false;
+      els.mpResultActions.hidden = true;
+    }
     showScreen("result");
   }
 
@@ -1379,6 +2245,10 @@
   els.btnStart.addEventListener("click", launchGame);
 
   els.btnPlayBack.addEventListener("click", function () {
+    if (app.mp.active) {
+      exitMpRoom("");
+      return;
+    }
     stopLoopAndTimers();
     resetDrag();
     clearPieceBitmaps();
@@ -1401,9 +2271,12 @@
   });
 
   els.btnTidy.addEventListener("click", function () {
-    if (!app.state || !app.layout || app.state.completed || app.celebrating) return;
+    if (!app.state || !app.layout || app.state.completed || app.celebrating || app.mp.inCountdown) return;
     resetDrag();
     Game.scatterTrayPieces(app.state, app.layout, undefined, { edgesOnly: app.edgesOnly });
+    if (app.mp.active && app.mp.mode === "coop") {
+      MP.sendCoopBoard(app.mp.code, serializeCoopBoard(false));
+    }
     markDirty();
   });
 
@@ -1473,7 +2346,172 @@
   els.btnSaveStory.addEventListener("click", handleSaveStory);
   els.btnShareStory.addEventListener("click", handleShareStory);
 
+  /* ---------------- Multiplayer Events ---------------- */
+
+  els.modeSoloBtn.addEventListener("click", function () { setSetupTab("solo"); });
+  els.modeMpBtn.addEventListener("click", function () { setSetupTab("mp"); });
+
+  els.mpSubmodeGrid.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-mp-mode]");
+    if (!btn) return;
+    app.mp.selectedSubmode = btn.getAttribute("data-mp-mode");
+    syncMpSubmodeCards();
+  });
+
+  els.mpRoomCode.addEventListener("input", function () {
+    els.mpRoomCode.value = MP.normalizeCode(els.mpRoomCode.value);
+  });
+
+  els.btnCreateRoom.addEventListener("click", function () {
+    if (!MP) return;
+    var name = MP.sanitizeName(els.mpPlayerName.value, "Host");
+    saveNickname(name);
+    els.btnCreateRoom.disabled = true;
+    setMpSetupFeedback("Membuat room...", true);
+    MP.createRoom({
+      playerName: name,
+      mode: app.mp.selectedSubmode,
+      imageId: app.selectedImageId === "custom" ? BUILTIN_IMAGES[0].id : app.selectedImageId,
+      difficultyId: app.selectedDifficultyId
+    }).then(function (res) {
+      setMpSetupFeedback("", true);
+      enterRoom(res);
+    }).catch(function (err) {
+      setMpSetupFeedback(err && err.message ? err.message : "Gagal membuat room.", false);
+    }).finally(function () {
+      els.btnCreateRoom.disabled = false;
+    });
+  });
+
+  els.btnJoinRoom.addEventListener("click", function () {
+    if (!MP) return;
+    var code = MP.normalizeCode(els.mpRoomCode.value);
+    var name = MP.sanitizeName(els.mpPlayerName.value, "Teman");
+    saveNickname(name);
+    els.btnJoinRoom.disabled = true;
+    setMpSetupFeedback("Bergabung ke room...", true);
+    MP.joinRoom({ code: code, playerName: name })
+      .then(function (res) {
+        setMpSetupFeedback("", true);
+        enterRoom(res);
+      })
+      .catch(function (err) {
+        setMpSetupFeedback(err && err.message ? err.message : "Gagal bergabung ke room.", false);
+      })
+      .finally(function () {
+        els.btnJoinRoom.disabled = false;
+      });
+  });
+
+  els.btnLobbyLeave.addEventListener("click", function () {
+    exitMpRoom("");
+  });
+
+  els.btnCopyLink.addEventListener("click", function () {
+    if (!app.mp.code || !MP) return;
+    var url = MP.getShareUrl(app.mp.code);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        setLobbyFeedback("Link room tersalin! Kirim ke temanmu.", true);
+      }).catch(function () {
+        setLobbyFeedback("Salin kode: " + app.mp.code, true);
+      });
+    } else {
+      setLobbyFeedback("Salin kode: " + app.mp.code, true);
+    }
+  });
+
+  els.lobbySubmodeGrid.addEventListener("click", function (e) {
+    if (app.mp.role !== "p1" || !app.mp.active) return;
+    var btn = e.target.closest("[data-lobby-mode]");
+    if (!btn) return;
+    MP.updateSettings(app.mp.code, { mode: btn.getAttribute("data-lobby-mode") });
+  });
+
+  els.lobbyImageGrid.addEventListener("click", function (e) {
+    if (app.mp.role !== "p1" || !app.mp.active) return;
+    var btn = e.target.closest("[data-lobby-img]");
+    if (!btn) return;
+    var imgId = btn.getAttribute("data-lobby-img");
+    if (imgId === "custom") {
+      MP.updateSettings(app.mp.code, { imageId: "custom" });
+    } else {
+      MP.updateSettings(app.mp.code, { imageId: imgId });
+    }
+  });
+
+  els.lobbyLevelGrid.addEventListener("click", function (e) {
+    if (app.mp.role !== "p1" || !app.mp.active) return;
+    var btn = e.target.closest("[data-lobby-diff]");
+    if (!btn) return;
+    MP.updateSettings(app.mp.code, { difficultyId: btn.getAttribute("data-lobby-diff") });
+  });
+
+  els.btnLobbyUpload.addEventListener("click", function () {
+    if (app.mp.role !== "p1" || !app.mp.active) return;
+    els.inputLobbyPhoto.click();
+  });
+
+  els.inputLobbyPhoto.addEventListener("change", function () {
+    var file = els.inputLobbyPhoto.files && els.inputLobbyPhoto.files[0];
+    els.inputLobbyPhoto.value = "";
+    if (!file || app.mp.role !== "p1" || !app.mp.active) return;
+    setLobbyFeedback("Memproses foto untuk room...", true);
+    els.btnLobbyUpload.disabled = true;
+    loadCustomPhotoFile(file)
+      .then(function (photo) {
+        var compressed = compressCanvasForRoom(photo.canvas);
+        URL.revokeObjectURL(photo.previewUrl);
+        disposeCanvas(photo.canvas);
+        return MP.updateSettings(app.mp.code, {
+          imageId: "custom",
+          customPhoto: compressed
+        });
+      })
+      .then(function () {
+        setLobbyFeedback("Foto room siap!", true);
+      })
+      .catch(function (err) {
+        setLobbyFeedback(err && err.message ? err.message : "Gagal memuat foto.", false);
+      })
+      .finally(function () {
+        els.btnLobbyUpload.disabled = false;
+      });
+  });
+
+  els.btnLobbyReady.addEventListener("click", function () {
+    if (!app.mp.active || app.mp.role !== "p2" || !app.mp.room) return;
+    var cur = Boolean(app.mp.room.players.p2 && app.mp.room.players.p2.ready);
+    MP.setReady(app.mp.code, "p2", !cur);
+  });
+
+  els.btnLobbyStart.addEventListener("click", function () {
+    if (!app.mp.active || app.mp.role !== "p1" || !app.mp.room) return;
+    var p2 = app.mp.room.players.p2;
+    if (!p2 || !p2.ready) return;
+    els.btnLobbyStart.disabled = true;
+    MP.startMatch(app.mp.code).catch(function (err) {
+      setLobbyFeedback(err && err.message ? err.message : "Gagal memulai match.", false);
+      els.btnLobbyStart.disabled = false;
+    });
+  });
+
+  els.btnBackLobby.addEventListener("click", function () {
+    if (!app.mp.active) {
+      showScreen("setup");
+      return;
+    }
+    MP.returnToLobby(app.mp.code);
+  });
+
+  els.btnLeaveRoomResult.addEventListener("click", function () {
+    exitMpRoom("");
+  });
+
   window.addEventListener("beforeunload", function () {
+    if (app.mp.active && MP) {
+      MP.leaveRoom(app.mp.code, app.mp.role);
+    }
     stopLoopAndTimers();
     clearPieceBitmaps();
     clearSourceCanvas();
@@ -1481,6 +2519,20 @@
   });
 
   // Init
+  els.mpPlayerName.value = loadNickname();
+  syncMpSubmodeCards();
   renderImageCards();
   renderLevelCards();
+
+  try {
+    var params = new URLSearchParams(window.location.search);
+    var urlRoom = MP ? MP.normalizeCode(params.get("room")) : "";
+    if (urlRoom.length === 5) {
+      setSetupTab("mp");
+      els.mpRoomCode.value = urlRoom;
+      setMpSetupFeedback("Kode room terdeteksi! Isi namamu lalu ketuk Gabung.", true);
+    }
+  } catch (err) {
+    // Ignore malformed query string.
+  }
 })();

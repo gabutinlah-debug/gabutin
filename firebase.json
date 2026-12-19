@@ -1,0 +1,5 @@
+{
+  "database": {
+    "rules": "games/puzzle/database.rules.json"
+  }
+}

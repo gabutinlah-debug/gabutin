@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="style.css">
   <script src="shapes.js" defer></script>
   <script src="game.js" defer></script>
+  <script src="firebase-config.js" defer></script>
+  <script src="multiplayer.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -16,36 +18,146 @@
       <div class="setup-shell">
         <div class="setup-top-bar">
           <a href="../../" class="btn btn-ghost btn-nav">← Gabutin</a>
-          <span class="brand-pill">gabutin</span>
         </div>
 
         <header class="setup-hero">
           <h1>Gabutin Puzzle</h1>
         </header>
 
-        <section class="panel" aria-labelledby="heading-images">
+        <div class="mode-switch" role="tablist" aria-label="Mode permainan">
+          <button id="mode-solo-btn" type="button" class="mode-tab is-active" role="tab" aria-selected="true">Main Sendiri</button>
+          <button id="mode-mp-btn" type="button" class="mode-tab" role="tab" aria-selected="false">Bareng Teman</button>
+        </div>
+
+        <div id="solo-setup-wrap" class="setup-mode-wrap">
+          <section class="panel" aria-labelledby="heading-images">
+            <div class="panel-head">
+              <h2 id="heading-images">Pilih Gambar</h2>
+              <div class="upload-inline">
+                <input id="input-photo" type="file" accept="image/*" hidden>
+                <button id="btn-upload-photo" type="button" class="btn btn-yellow btn-sm">Foto Sendiri</button>
+              </div>
+            </div>
+
+            <span id="photo-feedback" class="inline-feedback" aria-live="polite" hidden></span>
+            <div id="image-grid" class="image-grid" role="radiogroup" aria-label="Pilihan gambar puzzle"></div>
+          </section>
+
+          <section class="panel" aria-labelledby="heading-levels">
+            <div class="panel-head">
+              <h2 id="heading-levels">Tingkat</h2>
+            </div>
+
+            <div id="level-grid" class="level-grid" role="radiogroup" aria-label="Pilihan tingkat kesulitan"></div>
+          </section>
+
+          <div class="setup-cta">
+            <button id="btn-start" type="button" class="btn btn-primary btn-lg">Mulai</button>
+          </div>
+        </div>
+
+        <div id="mp-setup-wrap" class="setup-mode-wrap" hidden>
+          <p id="mp-config-banner" class="mp-banner" hidden>
+            Mode demo lokal aktif (bisa tes lewat 2 tab browser di perangkat ini). Isi <strong>firebase-config.js</strong> untuk main online beda HP.
+          </p>
+
+          <section class="panel" aria-labelledby="heading-mp-mode">
+            <div class="panel-head">
+              <h2 id="heading-mp-mode">Pilih Gaya Main (Maks 2 Orang)</h2>
+            </div>
+            <div id="mp-submode-grid" class="mp-submode-grid" role="radiogroup" aria-label="Pilihan gaya main multiplayer">
+              <button type="button" class="mp-submode-card is-selected" role="radio" aria-checked="true" data-mp-mode="coop">
+                <span class="mp-submode-title">Barengan</span>
+                <span class="mp-submode-desc">1 papan bersama, susun kompak bareng teman.</span>
+              </button>
+              <button type="button" class="mp-submode-card" role="radio" aria-checked="false" data-mp-mode="versus">
+                <span class="mp-submode-title">Versus</span>
+                <span class="mp-submode-desc">Papan masing-masing, cepat-cepatan selesai!</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="panel" aria-labelledby="heading-mp-room">
+            <div class="panel-head">
+              <h2 id="heading-mp-room">Nama &amp; Room</h2>
+            </div>
+
+            <label class="mp-field">
+              <span class="mp-label">Nama Kamu</span>
+              <input id="mp-player-name" class="mp-input" type="text" maxlength="16" placeholder="Misal: Budi" autocomplete="nickname">
+            </label>
+
+            <button id="btn-create-room" type="button" class="btn btn-primary btn-full">Buat Room Baru</button>
+
+            <div class="mp-divider"><span>atau gabung room teman</span></div>
+
+            <div class="mp-join-row">
+              <input id="mp-room-code" class="mp-input mp-code-input" type="text" maxlength="5" placeholder="KODE" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Kode room 5 karakter">
+              <button id="btn-join-room" type="button" class="btn btn-blue">Gabung</button>
+            </div>
+
+            <span id="mp-setup-feedback" class="inline-feedback" aria-live="polite" hidden></span>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- Layar Lobby Multiplayer -->
+    <section id="screen-lobby" class="screen screen-lobby" hidden>
+      <div class="lobby-shell">
+        <div class="setup-top-bar">
+          <button id="btn-lobby-leave" type="button" class="btn btn-ghost btn-nav">← Keluar</button>
+          <span id="lobby-mode-pill" class="status-pill">Barengan</span>
+        </div>
+
+        <section class="panel lobby-code-panel">
+          <div class="lobby-code-bar">
+            <div class="lobby-code-meta">
+              <span class="mp-label">Kode Room</span>
+              <strong id="lobby-code-text" class="lobby-code">-----</strong>
+            </div>
+            <button id="btn-copy-link" type="button" class="btn btn-yellow btn-sm">Salin Link</button>
+          </div>
+          <span id="lobby-feedback" class="inline-feedback" aria-live="polite" hidden></span>
+        </section>
+
+        <section class="panel" aria-labelledby="heading-lobby-players">
           <div class="panel-head">
-            <h2 id="heading-images">Pilih Gambar</h2>
-            <div class="upload-inline">
-              <input id="input-photo" type="file" accept="image/*" hidden>
-              <button id="btn-upload-photo" type="button" class="btn btn-yellow btn-sm">Foto Sendiri</button>
+            <h2 id="heading-lobby-players">Pemain (Maks 2)</h2>
+          </div>
+          <div id="lobby-players" class="lobby-players"></div>
+        </section>
+
+        <section id="lobby-settings" class="panel" aria-labelledby="heading-lobby-settings">
+          <div class="panel-head">
+            <h2 id="heading-lobby-settings">Pengaturan Room</h2>
+            <div id="lobby-upload-wrap" class="upload-inline">
+              <input id="input-lobby-photo" type="file" accept="image/*" hidden>
+              <button id="btn-lobby-upload" type="button" class="btn btn-yellow btn-sm">Foto Sendiri</button>
             </div>
           </div>
 
-          <span id="photo-feedback" class="inline-feedback" aria-live="polite" hidden></span>
-          <div id="image-grid" class="image-grid" role="radiogroup" aria-label="Pilihan gambar puzzle"></div>
-        </section>
-
-        <section class="panel" aria-labelledby="heading-levels">
-          <div class="panel-head">
-            <h2 id="heading-levels">Tingkat</h2>
+          <div id="lobby-host-controls" class="lobby-host-controls">
+            <div id="lobby-submode-grid" class="mp-submode-grid" role="radiogroup" aria-label="Ubah mode room">
+              <button type="button" class="mp-submode-card" role="radio" aria-checked="false" data-lobby-mode="coop">
+                <span class="mp-submode-title">Barengan</span>
+                <span class="mp-submode-desc">1 papan bersama</span>
+              </button>
+              <button type="button" class="mp-submode-card" role="radio" aria-checked="false" data-lobby-mode="versus">
+                <span class="mp-submode-title">Versus</span>
+                <span class="mp-submode-desc">Cepat-cepatan</span>
+              </button>
+            </div>
+            <div id="lobby-image-grid" class="image-grid lobby-image-grid" role="radiogroup" aria-label="Gambar puzzle room"></div>
+            <div id="lobby-level-grid" class="level-grid" role="radiogroup" aria-label="Tingkat puzzle room"></div>
           </div>
 
-          <div id="level-grid" class="level-grid" role="radiogroup" aria-label="Pilihan tingkat kesulitan"></div>
+          <div id="lobby-guest-summary" class="lobby-guest-summary" hidden></div>
         </section>
 
-        <div class="setup-cta">
-          <button id="btn-start" type="button" class="btn btn-primary btn-lg">Mulai</button>
+        <div class="setup-cta lobby-cta">
+          <button id="btn-lobby-ready" type="button" class="btn btn-mint btn-lg" hidden>Siap Main</button>
+          <button id="btn-lobby-start" type="button" class="btn btn-primary btn-lg" hidden>Mulai Bareng</button>
         </div>
       </div>
     </section>
@@ -93,12 +205,19 @@
         </div>
       </header>
 
+      <div id="mp-versus-bar" class="mp-hud-bar mp-versus-bar" aria-label="Progres lawan" hidden></div>
+      <div id="mp-coop-bar" class="mp-hud-bar mp-coop-bar" aria-label="Pemain bersama" hidden></div>
+
       <div id="canvas-wrap" class="canvas-wrap">
         <canvas id="puzzle-canvas" aria-label="Area meja dan kepingan jigsaw puzzle"></canvas>
 
         <button id="btn-ref-preview" type="button" class="ref-floating" aria-label="Perbesar gambar acuan" title="Ketuk untuk perbesar">
           <img id="ref-thumb-img" class="ref-thumb" alt="Gambar acuan puzzle">
         </button>
+
+        <div id="mp-countdown" class="mp-countdown" aria-live="assertive" hidden>
+          <span id="mp-countdown-num" class="mp-countdown-num">3</span>
+        </div>
       </div>
     </section>
 
@@ -146,6 +265,8 @@
 
           <p id="result-record-banner" class="record-banner" aria-live="polite" hidden></p>
 
+          <div id="mp-result-board" class="mp-result-board" hidden></div>
+
           <div class="result-actions-primary">
             <button id="btn-save-story" type="button" class="btn btn-primary">Simpan Story</button>
             <button id="btn-share-story" type="button" class="btn btn-blue">Bagikan</button>
@@ -153,10 +274,15 @@
 
           <p id="share-feedback" class="inline-feedback result-feedback" aria-live="polite"></p>
 
-          <div class="result-actions-secondary">
+          <div id="solo-result-actions" class="result-actions-secondary">
             <button id="btn-play-again" type="button" class="btn btn-mint">Main Lagi</button>
             <button id="btn-change-level" type="button" class="btn btn-yellow">Ganti Tingkat</button>
             <button id="btn-change-image" type="button" class="btn btn-ghost">Ganti Gambar</button>
+          </div>
+
+          <div id="mp-result-actions" class="result-actions-secondary" hidden>
+            <button id="btn-back-lobby" type="button" class="btn btn-mint">Main Lagi di Room</button>
+            <button id="btn-leave-room-result" type="button" class="btn btn-ghost">Keluar Room</button>
           </div>
         </div>
       </div>
