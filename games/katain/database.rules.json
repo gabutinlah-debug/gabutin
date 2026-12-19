@@ -1,0 +1,33 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "katain": {
+      "$tanggal": {
+        ".read": false,
+        "jumlahSelesai": {
+          ".read": "auth != null",
+          ".write": "auth != null && $tanggal.matches(/^\\d{4}-\\d{2}-\\d{2}$/) && newData.isNumber() && newData.val() === (data.exists() ? data.val() + 1 : 1) && !data.parent().child('penyelesai').child(auth.uid).exists() && newData.parent().child('penyelesai').child(auth.uid).exists() && newData.parent().child('penyelesai').child(auth.uid).child('urutan').val() === newData.val()"
+        },
+        "penyelesai": {
+          "$uid": {
+            ".read": "auth != null && $uid === auth.uid",
+            ".write": "auth != null && $uid === auth.uid && $tanggal.matches(/^\\d{4}-\\d{2}-\\d{2}$/) && !data.exists() && newData.hasChildren(['urutan', 'tebakan', 'ts'])",
+            "urutan": {
+              ".validate": "newData.isNumber() && newData.val() === newData.parent().parent().parent().child('jumlahSelesai').val()"
+            },
+            "tebakan": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 6 && newData.val() % 1 === 0"
+            },
+            "ts": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Gabutin Games — Pilih Permainan</title>
+  <style>
+    @font-face {
+      font-family: "Fredoka";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("fonts/fredoka-latin-600-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "Fredoka";
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("fonts/fredoka-latin-700-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "Nunito";
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url("fonts/nunito-latin-400-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "Nunito";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("fonts/nunito-latin-600-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "Nunito";
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("fonts/nunito-latin-700-normal.woff2") format("woff2");
+    }
+
+    :root {
+      --pink: #FF6B8A;
+      --yellow: #FFD166;
+      --mint: #75D5C8;
+      --blue: #8E9BFF;
+      --cream: #FFF6E9;
+      --dark: #302B35;
+      --shadow: 0 10px 26px rgba(48, 43, 53, 0.12);
+      --radius-lg: 26px;
+      --radius-md: 18px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      overflow-x: hidden;
+      min-height: 100dvh;
+      font-family: "Nunito", sans-serif;
+      color: var(--dark);
+      background-color: var(--cream);
+      background-image: radial-gradient(rgba(142, 155, 255, 0.18) 2px, transparent 2px);
+      background-size: 24px 24px;
+      line-height: 1.5;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    h1,
+    h2 {
+      margin: 0;
+      font-family: "Fredoka", sans-serif;
+      line-height: 1.15;
+    }
+
+    p {
+      margin: 0;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: 16px;
+      border: 3px solid var(--dark);
+      background: #ffffff;
+      color: var(--dark);
+      text-decoration: none;
+      font-family: "Fredoka", sans-serif;
+      font-weight: 600;
+      font-size: 0.96rem;
+      box-shadow: 0 4px 0 var(--dark);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 var(--dark);
+    }
+
+    .btn:focus-visible,
+    .card:focus-visible {
+      outline: 3px solid var(--blue);
+      outline-offset: 3px;
+    }
+
+    .hero {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 16px;
+      border-radius: 999px;
+      border: 2.5px solid var(--dark);
+      background: var(--yellow);
+      font-family: "Fredoka", sans-serif;
+      font-weight: 700;
+      font-size: 0.96rem;
+    }
+
+    .hero h1 {
+      font-size: clamp(1.9rem, 6vw, 2.5rem);
+    }
+
+    .hero p {
+      max-width: 42ch;
+      font-size: 1rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+
+    @media (min-width: 620px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 22px 20px;
+      background: #ffffff;
+      border: 3px solid var(--dark);
+      border-radius: var(--radius-lg);
+      color: var(--dark);
+      text-decoration: none;
+      box-shadow: 0 12px 0 var(--yellow), var(--shadow);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+    }
+
+    .card:active {
+      transform: translateY(3px);
+      box-shadow: 0 6px 0 var(--yellow), var(--shadow);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .icon-box {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      border: 2.5px solid var(--dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .bg-mint {
+      background: var(--mint);
+    }
+
+    .bg-pink {
+      background: var(--pink);
+    }
+
+    .badge {
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 2.5px solid var(--dark);
+      font-family: "Fredoka", sans-serif;
+      font-weight: 600;
+      font-size: 0.82rem;
+      background: var(--yellow);
+    }
+
+    .card h2 {
+      font-size: 1.45rem;
+    }
+
+    .card-desc {
+      font-size: 0.96rem;
+      flex: 1;
+    }
+
+    .cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 16px;
+      border: 3px solid var(--dark);
+      background: var(--pink);
+      color: #ffffff;
+      font-family: "Fredoka", sans-serif;
+      font-weight: 700;
+      box-shadow: 0 4px 0 var(--dark);
+    }
+
+    .cta-mint {
+      background: var(--mint);
+      color: var(--dark);
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <nav class="top-bar" aria-label="Navigasi">
+      <a href="../" class="btn">← Gabutin</a>
+    </nav>
+
+    <header class="hero">
+      <span class="brand-pill">gabutin</span>
+      <h1>Gabutin Games</h1>
+      <p>Pilih game ringan buat nemenin jeda kuliah atau santai sore.</p>
+    </header>
+
+    <section class="grid" aria-label="Daftar game">
+      <a href="./pazelin/" class="card">
+        <div class="card-top">
+          <span class="icon-box bg-mint" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+              <path d="M5 6h5v2a2 2 0 1 0 4 0V6h5v5h-2a2 2 0 1 0 0 4h2v5h-5v-2a2 2 0 1 0-4 0v2H5v-5h2a2 2 0 1 0 0-4H5V6z" fill="#FFF6E9" stroke="#302B35" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="badge">Solo &amp; Bareng</span>
+        </div>
+        <h2>Pazelin</h2>
+        <p class="card-desc">Jigsaw puzzle santai dengan ilustrasi kampus atau foto sendiri.</p>
+        <span class="cta cta-mint">Main Pazelin →</span>
+      </a>
+
+      <a href="./katain/" class="card">
+        <div class="card-top">
+          <span class="icon-box bg-pink" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="4" width="8" height="8" rx="2" fill="#75D5C8" stroke="#302B35" stroke-width="2"/>
+              <rect x="13" y="4" width="8" height="8" rx="2" fill="#FFD166" stroke="#302B35" stroke-width="2"/>
+              <rect x="3" y="14" width="8" height="8" rx="2" fill="#FFF6E9" stroke="#302B35" stroke-width="2"/>
+              <rect x="13" y="14" width="8" height="8" rx="2" fill="#75D5C8" stroke="#302B35" stroke-width="2"/>
+            </svg>
+          </span>
+          <span class="badge">Harian</span>
+        </div>
+        <h2>Katain</h2>
+        <p class="card-desc">Tebak kata 5 huruf bahasa Indonesia sekali sehari, dapat nomor penyelesai ke-N.</p>
+        <span class="cta">Main Katain →</span>
+      </a>
+    </section>
+  </main>
+</body>
+</html>

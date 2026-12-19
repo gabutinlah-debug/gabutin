@@ -1,4 +1,4 @@
-# Gabutin Puzzle — Ringkasan Identitas Visual
+# Pazelin — Ringkasan Identitas Visual
 
 Disarikan dari `gabutin/fotobox/index.html` dan `gabutin/fotobox/style.css` agar satu brand dengan Gabutin.
 

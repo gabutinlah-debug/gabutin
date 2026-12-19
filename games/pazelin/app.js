@@ -2636,10 +2636,10 @@
       g.fillText("gabutin", W / 2, cardY + 78);
 
       // Title
-      var titleSize = fitFont(g, "Gabutin Puzzle", "700", "Fredoka", 76, cardW - 100);
+      var titleSize = fitFont(g, "Pazelin", "700", "Fredoka", 76, cardW - 100);
       g.font = "700 " + titleSize + 'px "Fredoka", sans-serif';
       g.fillStyle = "#302B35";
-      g.fillText("Gabutin Puzzle", W / 2, cardY + 178);
+      g.fillText("Pazelin", W / 2, cardY + 178);
 
       // Completed artwork fitted cleanly inside 780x780 slot without distortion or cropping
       var slotSize = 780;
@@ -2786,7 +2786,7 @@
     createStoryCardBlob()
       .then(function (blob) {
         var file = new File([blob], "gabutin-puzzle-story.png", { type: "image/png" });
-        var shareText = "Aku baru nyelesain Gabutin Puzzle!";
+        var shareText = "Aku baru nyelesain Pazelin!";
         var shareSummary = app.mp.active && app.mp.room ? computeMpResultSummary(app.mp.room) : null;
         if (shareSummary) {
           shareText = shareSummary.heading + " — " + shareSummary.sub +
@@ -2796,7 +2796,7 @@
         if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
           return navigator.share({
             files: [file],
-            title: "Gabutin Puzzle",
+            title: "Pazelin",
             text: shareText
           }).then(function () {
             setShareFeedback("", true);

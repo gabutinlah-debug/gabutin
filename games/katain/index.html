@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Katain — Tebak Kata Harian Gabutin</title>
+  <link rel="stylesheet" href="style.css?v=20261219a">
+  <script src="words.js?v=20261219a" defer></script>
+  <script src="game.js?v=20261219a" defer></script>
+  <script src="firebase-config.js?v=20261219a" defer></script>
+  <script src="claim.js?v=20261219a" defer></script>
+  <script src="app.js?v=20261219a" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <a href="../" class="nav-btn" aria-label="Kembali ke menu Games">← Games</a>
+      <h1 id="game-title" class="game-title">Katain #1</h1>
+      <div class="topbar-actions">
+        <button id="btn-help" type="button" class="icon-btn" aria-label="Cara bermain" aria-haspopup="dialog">?</button>
+        <button id="btn-stats" type="button" class="icon-btn" aria-label="Lihat hasil dan statistik" aria-haspopup="dialog">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="4" y="12" width="4" height="8" rx="1" fill="#302B35"/>
+            <rect x="10" y="6" width="4" height="14" rx="1" fill="#302B35"/>
+            <rect x="16" y="10" width="4" height="10" rx="1" fill="#302B35"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="toast-slot">
+      <p id="status-toast" class="toast" role="status" aria-live="polite"></p>
+    </div>
+
+    <section class="board-wrap" aria-label="Papan tebak kata">
+      <div id="board" class="board" role="grid" aria-label="6 baris tebakan, 5 huruf per kata"></div>
+    </section>
+
+    <section id="keyboard" class="keyboard" aria-label="Keyboard huruf"></section>
+  </main>
+
+  <!-- Modal Cara Bermain -->
+  <div id="modal-help" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-heading" hidden>
+    <div class="modal-card modal-card-compact">
+      <div class="modal-head">
+        <span class="brand-pill">gabutin</span>
+        <button id="btn-close-help" type="button" class="icon-btn" aria-label="Tutup panduan">×</button>
+      </div>
+      <h2 id="help-heading">Cara Main Katain</h2>
+      <p class="modal-text">Tebak kata 5 huruf bahasa Indonesia dalam 6 kesempatan. Setiap hari ada satu kata baru mulai pukul 00.00 WIB.</p>
+      <ul class="legend-list">
+        <li>
+          <span class="legend-tile" data-status="benar" aria-hidden="true">K</span>
+          <span>Hijau/mint + titik <strong>●</strong>: huruf &amp; posisi benar.</span>
+        </li>
+        <li>
+          <span class="legend-tile" data-status="ada" aria-hidden="true">A</span>
+          <span>Kuning + garis <strong>–</strong>: huruf ada, posisi salah.</span>
+        </li>
+        <li>
+          <span class="legend-tile" data-status="tidak" aria-hidden="true">T</span>
+          <span>Abu gelap + silang <strong>×</strong>: huruf tidak ada.</span>
+        </li>
+      </ul>
+      <button id="btn-ok-help" type="button" class="btn btn-primary btn-block">Mengerti!</button>
+    </div>
+  </div>
+
+  <!-- Modal Hasil & Statistik -->
+  <div id="modal-result" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="result-heading" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="brand-pill">gabutin</span>
+        <button id="btn-close-result" type="button" class="icon-btn" aria-label="Tutup hasil">×</button>
+      </div>
+
+      <h2 id="result-heading">Statistik Katain</h2>
+      <p id="result-sub" class="modal-text"></p>
+
+      <div id="claim-box" class="claim-box" hidden>
+        <div class="claim-main">
+          <span id="claim-badge" class="claim-badge" hidden></span>
+          <p id="claim-text" class="claim-text" aria-live="polite"></p>
+        </div>
+        <button id="btn-retry-claim" type="button" class="btn btn-yellow btn-sm" hidden>Coba ambil nomor lagi</button>
+      </div>
+
+      <div class="stats-grid" aria-label="Ringkasan statistik">
+        <div class="stat-item"><strong id="stat-main">0</strong><span>Main</span></div>
+        <div class="stat-item"><strong id="stat-win">0%</strong><span>Menang</span></div>
+        <div class="stat-item"><strong id="stat-streak">0</strong><span>Streak</span></div>
+        <div class="stat-item"><strong id="stat-best">0</strong><span>Terbaik</span></div>
+      </div>
+
+      <div class="dist-section">
+        <h3 class="dist-title">Sebaran Tebakan</h3>
+        <div id="dist-bars" class="dist-bars"></div>
+      </div>
+
+      <div class="countdown-box">
+        <span>Kata berikutnya (WIB)</span>
+        <strong id="countdown-text" class="countdown-time">--:--:--</strong>
+      </div>
+
+      <div id="share-actions" class="share-actions" hidden>
+        <button id="btn-save-card" type="button" class="btn btn-primary btn-block">Simpan Kartu Story</button>
+        <div class="share-row">
+          <button id="btn-copy" type="button" class="btn btn-yellow">Salin Hasil</button>
+          <button id="btn-share" type="button" class="btn btn-mint">Bagikan</button>
+        </div>
+        <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

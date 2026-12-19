@@ -1,4 +1,4 @@
-# Gabutin Puzzle — Progress
+# Pazelin — Progress
 
 ## Status Tahap
 - [x] **Tahap 1 — Struktur, font lokal, dan DESIGN.md**
@@ -32,6 +32,6 @@
 - [x] `recomputePositionsOnResize` menjaga jarak presisi antar-kepingan dalam tiap grup saat resize/rotasi.
 
 ## Keputusan Penting
-- Hanya bekerja di `gabutin/games/puzzle/`; `fotobox/` hanya dibaca.
+- Hanya bekerja di `gabutin/games/pazelin/`; `fotobox/` hanya dibaca.
 - `const SITE_URL = "gabutin.pages.dev";` berada di bagian atas `app.js`.
 - Tanpa framework, library, CDN, backend, database, atau kode debug tersisa.

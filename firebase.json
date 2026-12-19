@@ -1,5 +1,5 @@
 {
   "database": {
-    "rules": "games/puzzle/database.rules.json"
+    "rules": "games/pazelin/database.rules.json"
   }
 }
